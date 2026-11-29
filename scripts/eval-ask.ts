@@ -67,8 +67,10 @@ const FIXTURES: Partial<AskData> = {
         ? {
             active: true,
             categoryName: "Rice & grains",
+            defaultSupplierId: 1,
             id: RICE,
             name: "Long grain perfumed rice 5kg",
+            reorderPoint: 30,
             sellPrice: 4800,
             sku: "RIC-PERF-5",
             supplierName: "Golden Harvest Foods",
@@ -90,6 +92,7 @@ const FIXTURES: Partial<AskData> = {
         binLocation: null,
         branchId: String(branchId),
         onHand: Number(onHand),
+        reorderOverride: null,
         stocked: true,
       }))
     ),

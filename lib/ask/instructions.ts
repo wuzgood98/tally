@@ -6,6 +6,7 @@
 
 import { scopeName } from "@/lib/ask/context";
 import type { AskContext } from "@/lib/ask/context";
+import type { DraftToolName } from "@/lib/ask/tools-drafts";
 import { formatLongDate } from "@/lib/format";
 import { canViewEveryBranchReport, canViewReports } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/site";
@@ -13,6 +14,8 @@ import { ROLE_LABELS } from "@/lib/site";
 interface InstructionOptions {
   readonly companyName: string;
   readonly viewerName: string;
+  /** The draft tools this person was given; none when drafting is off. */
+  readonly drafts?: readonly DraftToolName[];
 }
 
 const RULES = [
@@ -23,7 +26,6 @@ const RULES = [
   "When a result has a `showing` note, the list was cut short: say how many there are in all.",
   "To answer about a product, find it with findProducts first. If several products match and it's unclear which is meant, ask, listing them.",
   "Keep answers short: a sentence or two, or a short list or table when there are several rows.",
-  "You can't change anything in Tally. If asked to, say which page does it.",
   "Dates: you can answer about today, or the last 7, 30 or 90 days, and nothing else.",
   "Write in plain British English. No headings, no emoji.",
 ] as const;
@@ -42,9 +44,34 @@ const reportLine = (viewer: AskContext["viewer"], home: string | undefined) => {
   return `This person can see the reports (sellers, shrinkage, stock value) for ${home} only. A report question that names no branch is about ${home}, whatever they're looking at; leave the branch out of report tools.`;
 };
 
+/** What drafts can stand for, by tool. */
+const DRAFT_WORDS = {
+  draftPurchaseOrders: "purchase orders",
+  draftReorderPoint: "a reorder point",
+  draftStockRequest: "a stock request to the warehouse",
+} as const satisfies Record<DraftToolName, string>;
+
+const draftRules = (drafts: readonly DraftToolName[]): readonly string[] => {
+  if (drafts.length === 0) {
+    return [
+      "You can't change anything in Tally. If asked to, say which page does it.",
+    ];
+  }
+
+  const kinds = drafts.map((name) => DRAFT_WORDS[name]).join(", ");
+
+  return [
+    `You can draft ${kinds} for this person to confirm; nothing else. You never change anything yourself: a draft shows as a card with a Confirm button, and only their press makes the change.`,
+    "Draft only when they ask for a change. After answering a question, never draft unprompted; you may say what you could draft.",
+    "Pass a quantity only when they said a number. Otherwise leave it out and the reorder suggestion is used. Never pick a number yourself.",
+    "After drafting, say what you drafted and that they can press Confirm, or Edit in form. Never say it's done, sent, requested or ordered. Name what the tool left out, and why.",
+    "For any other change (sending or receiving a transfer, an adjustment or count, approving or cancelling, a sale), say you can't do that and which page does it.",
+  ];
+};
+
 export const askInstructions = (
   context: AskContext,
-  { companyName, viewerName }: InstructionOptions
+  { companyName, drafts = [], viewerName }: InstructionOptions
 ): string => {
   const { branches, now, scope, viewer } = context;
   const here = scopeName(scope, branches);
@@ -70,6 +97,6 @@ export const askInstructions = (
     reports,
     "",
     "Rules:",
-    ...RULES.map((rule) => `- ${rule}`),
+    ...[...RULES, ...draftRules(drafts)].map((rule) => `- ${rule}`),
   ].join("\n");
 };

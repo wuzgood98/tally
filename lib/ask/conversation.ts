@@ -126,6 +126,9 @@ export const linkRecords = (
 const TOOL_PHRASES: ReadonlyMap<string, string> = new Map(
   Object.entries({
     bestSellers: "Checking the best sellers",
+    draftPurchaseOrders: "Drafting purchase orders",
+    draftReorderPoint: "Drafting a reorder point",
+    draftStockRequest: "Drafting a stock request",
     findProducts: "Looking up products",
     lowStock: "Checking what's low",
     productStock: "Checking stock",

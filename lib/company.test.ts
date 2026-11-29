@@ -29,6 +29,7 @@ describe("readCompanySettings", () => {
 
     expect(settings).toMatchObject({
       askTally: { on: false, turnedOff: null, turnedOn: null },
+      askTallyDrafts: { on: false, turnedOff: null, turnedOn: null },
       companyName: "Kumasi Traders",
       defaultReorderPoint: 10,
       receiptFooter: null,

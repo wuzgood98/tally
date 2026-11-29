@@ -12,6 +12,7 @@ import {
   askModelIds,
   askTallyConfigured,
   askTallyState,
+  isAskTallyDraftsOn,
   isAskTallyOn,
 } from "@/lib/ask/settings";
 import type { Actor } from "@/lib/permissions";
@@ -64,6 +65,17 @@ describe("isAskTallyOn", () => {
     expect(askTallyState(false, key)).toBe("off");
     expect(askTallyState(true, key)).toBe("on");
     expect(askTallyState(true, {})).toBe("on_no_key");
+  });
+});
+
+describe("isAskTallyDraftsOn", () => {
+  const key = { OPENROUTER_API_KEY: "sk-or-x" };
+
+  it("needs Ask Tally on as well as its own opt-in", () => {
+    expect(isAskTallyDraftsOn(true, true, key)).toBe(true);
+    expect(isAskTallyDraftsOn(true, false, key)).toBe(false);
+    expect(isAskTallyDraftsOn(false, true, key)).toBe(false);
+    expect(isAskTallyDraftsOn(true, true, {})).toBe(false);
   });
 });
 

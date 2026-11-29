@@ -38,13 +38,19 @@ export interface ProductInfo {
   readonly sellPrice: number;
   readonly active: boolean;
   readonly categoryName: string;
+  /** The usual supplier, which a drafted purchase order goes to. */
+  readonly defaultSupplierId: number | null;
   readonly supplierName: string | null;
+  /** The company-wide reorder point; a branch may set its own. */
+  readonly reorderPoint: number;
 }
 
 export interface ProductLevel {
   readonly branchId: string;
   readonly onHand: number;
   readonly binLocation: string | null;
+  /** This branch's own reorder point; null follows the product's. */
+  readonly reorderOverride: number | null;
   readonly stocked: boolean;
 }
 

@@ -82,15 +82,21 @@ const scriptedModel = (responses: readonly Generated[]) => {
 const agentFor = (
   viewer: Actor,
   model: MockLanguageModelV4,
-  data = fakeData().data
+  data = fakeData().data,
+  drafting = false
 ) =>
   createAskAgent({
     companyName: "Akwaaba Mall",
     context: contextFor(viewer),
     data,
+    drafting,
     model,
     viewerName: "Ama Owusu",
   });
+
+/** The system prompt the agent sent on its first call. */
+const systemPrompt = (model: MockLanguageModelV4): string =>
+  JSON.stringify(model.doGenerateCalls[0]?.prompt[0]);
 
 /** The tools the agent offered the model on its first call. */
 const offered = (model: MockLanguageModelV4): string[] =>
@@ -182,5 +188,67 @@ describe("createAskAgent", () => {
     expect(JSON.stringify(model.doGenerateCalls[1]?.prompt)).toContain(
       "Managers see reports for their own branch only (Spintex)."
     );
+  });
+
+  it("offers the draft tools, and says how drafts work, only while drafting is on", async () => {
+    const off = scriptedModel([answer("Hi")]);
+    const on = scriptedModel([answer("Hi")]);
+
+    await agentFor(manager, off).generate({ prompt: "Hi" });
+    await agentFor(manager, on, fakeData().data, true).generate({
+      prompt: "Hi",
+    });
+
+    expect(offered(off)).not.toContain("draftPurchaseOrders");
+    expect(systemPrompt(off)).toContain("You can't change anything in Tally");
+    expect(offered(on)).toEqual(
+      expect.arrayContaining([
+        "draftPurchaseOrders",
+        "draftReorderPoint",
+        "draftStockRequest",
+      ])
+    );
+    expect(systemPrompt(on)).toContain("press Confirm");
+    expect(systemPrompt(on)).not.toContain("You can't change anything");
+  });
+
+  it("hands a draft back to the model to describe, writing nothing", async () => {
+    const { calls, data } = fakeData({
+      reorderLines: async () =>
+        await Promise.resolve([
+          {
+            branchId: "SPX",
+            branchName: "Spintex",
+            categoryName: "Rice & grains",
+            inTransit: 0,
+            name: "Rice 5kg",
+            onHand: 2,
+            onOrder: 0,
+            productId: 1,
+            reorderPoint: 10,
+            requested: 0,
+            sku: "RICE-5",
+            supplierId: 3,
+            supplierName: "Accra Foods",
+          },
+        ]),
+    });
+
+    const model = scriptedModel([
+      callTool("draftPurchaseOrders", {}),
+      answer("I've drafted an order to Accra Foods. Press Confirm to send it."),
+    ]);
+
+    const result = await agentFor(manager, model, data, true).generate({
+      prompt: "Order what's low",
+    });
+
+    expect(calls.map((call) => call.name)).toEqual(["reorderLines"]);
+    expect(result.text).toContain("Press Confirm");
+
+    const toolPrompt = JSON.stringify(model.doGenerateCalls[1]?.prompt);
+
+    expect(toolPrompt).toContain("purchase_order");
+    expect(toolPrompt).toContain("Never say it's done");
   });
 });

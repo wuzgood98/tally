@@ -45,6 +45,15 @@ export interface CompanySettings {
     readonly turnedOn: Stamp | null;
     readonly turnedOff: Stamp | null;
   };
+  /**
+   * Whether Ask Tally may draft changes for people to confirm: the opt-in
+   * only, which counts only while Ask Tally is on (`isAskTallyDraftsOn`).
+   */
+  readonly askTallyDrafts: {
+    readonly on: boolean;
+    readonly turnedOn: Stamp | null;
+    readonly turnedOff: Stamp | null;
+  };
 }
 
 /** Line breaks kept (a footer may be two lines), but no blank lines. */
@@ -94,11 +103,18 @@ export const readCompanySettings = async (
   const savedBy = alias(user, "saved_by");
   const enabledBy = alias(user, "ask_enabled_by");
   const disabledBy = alias(user, "ask_disabled_by");
+  const draftsEnabledBy = alias(user, "ask_drafts_enabled_by");
+  const draftsDisabledBy = alias(user, "ask_drafts_disabled_by");
 
   const [row] = await db
     .select({
       askTallyDisabledAt: companySettings.askTallyDisabledAt,
       askTallyDisabledBy: disabledBy.name,
+      askTallyDraftsDisabledAt: companySettings.askTallyDraftsDisabledAt,
+      askTallyDraftsDisabledBy: draftsDisabledBy.name,
+      askTallyDraftsEnabled: companySettings.askTallyDraftsEnabled,
+      askTallyDraftsEnabledAt: companySettings.askTallyDraftsEnabledAt,
+      askTallyDraftsEnabledBy: draftsEnabledBy.name,
       askTallyEnabled: companySettings.askTallyEnabled,
       askTallyEnabledAt: companySettings.askTallyEnabledAt,
       askTallyEnabledBy: enabledBy.name,
@@ -114,11 +130,20 @@ export const readCompanySettings = async (
     .leftJoin(
       disabledBy,
       eq(disabledBy.id, companySettings.askTallyDisabledById)
+    )
+    .leftJoin(
+      draftsEnabledBy,
+      eq(draftsEnabledBy.id, companySettings.askTallyDraftsEnabledById)
+    )
+    .leftJoin(
+      draftsDisabledBy,
+      eq(draftsDisabledBy.id, companySettings.askTallyDraftsDisabledById)
     );
 
   if (row === undefined) {
     return {
       askTally: { on: false, turnedOff: null, turnedOn: null },
+      askTallyDrafts: { on: false, turnedOff: null, turnedOn: null },
       companyName: fallbackCompanyName(env),
       defaultReorderPoint: DEFAULT_REORDER_POINT,
       receiptFooter: null,
@@ -131,6 +156,14 @@ export const readCompanySettings = async (
       on: row.askTallyEnabled,
       turnedOff: stamp(row.askTallyDisabledAt, row.askTallyDisabledBy),
       turnedOn: stamp(row.askTallyEnabledAt, row.askTallyEnabledBy),
+    },
+    askTallyDrafts: {
+      on: row.askTallyDraftsEnabled,
+      turnedOff: stamp(
+        row.askTallyDraftsDisabledAt,
+        row.askTallyDraftsDisabledBy
+      ),
+      turnedOn: stamp(row.askTallyDraftsEnabledAt, row.askTallyDraftsEnabledBy),
     },
     companyName: row.companyName ?? fallbackCompanyName(env),
     defaultReorderPoint: row.defaultReorderPoint,

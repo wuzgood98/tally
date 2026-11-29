@@ -3,6 +3,7 @@ import {
   Boxes,
   Brain,
   ChartColumn,
+  Gauge,
   Inbox,
   Package,
   PackageMinus,
@@ -31,6 +32,9 @@ const THINKING = <Brain aria-hidden="true" className={ICON} />;
 const TOOL_ICONS: ReadonlyMap<string, ReactNode> = new Map(
   Object.entries({
     bestSellers: <Trophy aria-hidden="true" className={ICON} />,
+    draftPurchaseOrders: <ShoppingCart aria-hidden="true" className={ICON} />,
+    draftReorderPoint: <Gauge aria-hidden="true" className={ICON} />,
+    draftStockRequest: <Inbox aria-hidden="true" className={ICON} />,
     findProducts: <PackageSearch aria-hidden="true" className={ICON} />,
     lowStock: <TriangleAlert aria-hidden="true" className={ICON} />,
     productStock: <Package aria-hidden="true" className={ICON} />,

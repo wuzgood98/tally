@@ -52,6 +52,17 @@ export const isAskTallyOn = (
   env: Env = process.env
 ): boolean => optedIn && askTallyConfigured(env);
 
+/**
+ * Whether Ask Tally may draft changes for people to confirm: Ask Tally is
+ * on and head office gave the second opt-in. Turning Ask Tally off turns
+ * drafting off with it, without forgetting the second opt-in.
+ */
+export const isAskTallyDraftsOn = (
+  askOptedIn: boolean,
+  draftsOptedIn: boolean,
+  env: Env = process.env
+): boolean => draftsOptedIn && isAskTallyOn(askOptedIn, env);
+
 /** Where the switch stands, for the settings page. */
 export type AskTallyState =
   /** No key on the server: the switch can't be turned on. */
