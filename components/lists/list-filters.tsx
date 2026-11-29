@@ -2,8 +2,8 @@
 
 import { Plus, X } from "lucide-react";
 import Link from "next/link";
-import { parseAsString, useQueryStates } from "nuqs";
-import type { SetValues } from "nuqs";
+import { debounce, parseAsString, useQueryStates } from "nuqs";
+import type { Options, SetValues } from "nuqs";
 import {
   createContext,
   Fragment,
@@ -498,11 +498,6 @@ interface UrlSearchProps {
  * A search box that searches as you type, once typing pauses. Enter searches
  * at once, and emptying the box (or its clear button) shows everything again
  * straight away.
- *
- * The pause is timed here, not with nuqs's `debounce`: nuqs debounces each
- * key on its own timer, so the search and the page it resets could reach the
- * URL as two updates (two server renders, the first without the search).
- * One write of every key at the end of the pause is one update.
  */
 export const UrlSearch = ({
   param,
@@ -513,52 +508,17 @@ export const UrlSearch = ({
 }: UrlSearchProps) => {
   const keys = useKeys([param, ...resets]);
   const { pending, values, setValues } = useUrlKeys(keys);
-  // What's typed while the pause runs; null shows what the URL says.
-  const [typed, setTyped] = useState<string | null>(null);
-  const pause = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const text = typed ?? values[param] ?? "";
-
-  const cancelPause = (): void => {
-    if (pause.current !== null) {
-      clearTimeout(pause.current);
-      pause.current = null;
-    }
-  };
-
-  // A pause still running when the list goes away writes nothing.
-  useEffect(
-    () => () => {
-      if (pause.current !== null) {
-        clearTimeout(pause.current);
-      }
-    },
-    []
-  );
+  const text = values[param] ?? "";
 
   /** Blank (or only spaces) means no search, and shows everything at once. */
-  const search = (next: string): void => {
-    cancelPause();
-    setTyped(null);
+  const search = (next: string, options?: Options) => {
+    const blank = next.trim() === "";
 
     // Nothing to wait for: the page's transition shows the update pending.
-    void setValues({
-      ...cleared(resets),
-      [param]: next.trim() === "" ? null : next,
-    });
-  };
-
-  const type = (next: string): void => {
-    if (next.trim() === "") {
-      search(next);
-
-      return;
-    }
-
-    cancelPause();
-    setTyped(next);
-    pause.current = setTimeout(() => {
-      search(next);
-    }, SEARCH_DEBOUNCE_MS);
+    void setValues(
+      { ...cleared(resets), [param]: blank ? null : next },
+      blank ? undefined : options
+    );
   };
 
   return (
@@ -570,7 +530,9 @@ export const UrlSearch = ({
           icon={icon}
           name={param}
           onChange={(event) => {
-            type(event.currentTarget.value);
+            search(event.currentTarget.value, {
+              limitUrlUpdates: debounce(SEARCH_DEBOUNCE_MS),
+            });
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) {
