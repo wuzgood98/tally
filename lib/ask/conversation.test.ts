@@ -8,9 +8,14 @@ import {
   askStatusLine,
   isEmptyAnswer,
   linkRecords,
+  messageDrafts,
   toolLinks,
 } from "@/lib/ask/conversation";
-import { askPaletteSettings, askSuggestions } from "@/lib/ask/suggestions";
+import {
+  askPaletteSettings,
+  askSuggestions,
+  draftSuggestion,
+} from "@/lib/ask/suggestions";
 import { askRowLabel, opensAsk } from "@/lib/palette-ask";
 import type { Actor } from "@/lib/permissions";
 
@@ -299,6 +304,95 @@ describe("askSuggestions", () => {
   });
 });
 
+const drafted = (
+  drafts: readonly Readonly<Record<string, string | number>>[]
+): UIMessage["parts"][number] => ({
+  input: {},
+  output: { drafts, say: "", skipped: [] },
+  state: "output-available",
+  toolCallId: "call-9",
+  toolName: "draftReorderPoint",
+  type: "dynamic-tool",
+});
+
+describe("messageDrafts", () => {
+  const draft = {
+    branchId: "SPX",
+    branchName: "Spintex",
+    from: 10,
+    kind: "reorder_point",
+    productId: 7,
+    productName: "Rice 5kg",
+    sku: "RICE-5",
+    to: 20,
+  };
+
+  it("shows each draft a tool returned, keyed by its call", () => {
+    expect(messageDrafts(assistant([drafted([draft])]))).toEqual([
+      { draft, key: "call-9-0" },
+    ]);
+  });
+
+  it("drops a draft Confirm wouldn't accept, and other tools' output", () => {
+    const message = assistant([
+      drafted([{ ...draft, to: -1 }]),
+      toolPart("lowStock", "output-available", {}, { lines: [] }),
+    ]);
+
+    expect(messageDrafts(message)).toEqual([]);
+  });
+});
+
+describe("draftSuggestion", () => {
+  const spintex = { id: "SPX", kind: "store" as const, name: "Spintex" };
+
+  const tema = {
+    id: "TMA",
+    kind: "warehouse" as const,
+    name: "Tema Distribution Centre",
+  };
+
+  it("offers a request at a store, and orders at the warehouse", () => {
+    expect(draftSuggestion(manager, spintex)).toBe(
+      "Request what's low at Spintex from the warehouse"
+    );
+    expect(draftSuggestion(admin, tema)).toBe(
+      "Draft orders for what's low at Tema Distribution Centre"
+    );
+  });
+
+  it("offers nothing that would be refused, or for every branch", () => {
+    expect(draftSuggestion(storekeeper, tema)).toBeNull();
+    expect(
+      draftSuggestion(manager, { id: "KSI", kind: "store", name: "Kumasi" })
+    ).toBeNull();
+    expect(draftSuggestion(admin, null)).toBeNull();
+  });
+
+  it("takes the last suggestion only while drafting is on", () => {
+    const branches = [spintex];
+    const here = { branchId: "SPX", kind: "branch" as const };
+
+    const on = askPaletteSettings(manager, here, branches, {
+      askOn: true,
+      draftsOn: true,
+    });
+
+    const off = askPaletteSettings(manager, here, branches, {
+      askOn: true,
+      draftsOn: false,
+    });
+
+    expect(on?.drafting).toBe(true);
+    expect(on?.suggestions).toHaveLength(4);
+    expect(on?.suggestions.at(-1)).toBe(
+      "Request what's low at Spintex from the warehouse"
+    );
+    expect(off?.drafting).toBe(false);
+    expect(off?.suggestions.join(" ")).not.toContain("Request");
+  });
+});
+
 describe("askPaletteSettings", () => {
   const branches = [{ id: "SPX", kind: "store" as const, name: "Spintex" }];
 
@@ -306,8 +400,12 @@ describe("askPaletteSettings", () => {
     const cashier: Actor = { branchId: "SPX", id: "c", role: "cashier" };
     const spintex = { branchId: "SPX", kind: "branch" as const };
 
-    expect(askPaletteSettings(manager, spintex, branches, false)).toBeNull();
-    expect(askPaletteSettings(cashier, spintex, branches, true)).toBeNull();
+    expect(
+      askPaletteSettings(manager, spintex, branches, { askOn: false })
+    ).toBeNull();
+    expect(
+      askPaletteSettings(cashier, spintex, branches, { askOn: true })
+    ).toBeNull();
   });
 
   it("words the suggestions for the branch on screen", () => {
@@ -316,11 +414,12 @@ describe("askPaletteSettings", () => {
         manager,
         { branchId: "SPX", kind: "branch" },
         branches,
-        true
+        { askOn: true }
       )?.suggestions[0]
     ).toBe("What's running low at Spintex?");
     expect(
-      askPaletteSettings(admin, { kind: "all" }, branches, true)?.suggestions[0]
+      askPaletteSettings(admin, { kind: "all" }, branches, { askOn: true })
+        ?.suggestions[0]
     ).toBe("What's running low across the branches?");
   });
 });

@@ -123,7 +123,11 @@ const PrivacyPage = async () => {
           levels, costs, branch names and staff names on documents), is sent to
           OpenRouter and the company that hosts the AI model. Some free
           models&rsquo; hosts may keep or learn from what they&rsquo;re sent.
-          Cashiers don&rsquo;t have Ask Tally.
+          Cashiers don&rsquo;t have Ask Tally. If head office also lets it draft
+          changes, it can propose a stock request, a purchase order or a reorder
+          point, but nothing changes until you press Confirm. A request or order
+          made that way keeps your name as its author and notes that it came
+          from Ask Tally.
         </p>
       </LegalSection>
 

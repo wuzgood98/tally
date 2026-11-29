@@ -1215,9 +1215,12 @@ export const seed = async (db: Db, now = new Date()): Promise<SeedSummary> => {
 
   const staff = await seedStaff(db);
 
-  // The demo shows Ask Tally working: head office has already given consent.
-  // (It still needs OPENROUTER_API_KEY on the server.)
+  // The demo shows Ask Tally working, drafts included: head office has
+  // already given both consents. (It still needs OPENROUTER_API_KEY.)
   await db.insert(companySettings).values({
+    askTallyDraftsEnabled: true,
+    askTallyDraftsEnabledAt: now,
+    askTallyDraftsEnabledById: staff.headOffice.id,
     askTallyEnabled: true,
     askTallyEnabledAt: now,
     askTallyEnabledById: staff.headOffice.id,

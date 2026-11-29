@@ -579,6 +579,12 @@ export const saleReturnLine = pgTable(
   ]
 );
 
+/**
+ * Where a document was made: its own form, or a draft from Ask Tally that a
+ * person confirmed. Whoever confirmed is still its author.
+ */
+export const recordSourceEnum = pgEnum("record_source", ["form", "ask"]);
+
 export const purchaseOrderStatusEnum = pgEnum("purchase_order_status", [
   "draft",
   "approved",
@@ -616,6 +622,7 @@ export const purchaseOrder = pgTable(
     note: text("note"),
     /** Human document number, e.g. PO-TMA-000012. */
     number: text("number").notNull(),
+    source: recordSourceEnum("source").notNull().default("form"),
     status: purchaseOrderStatusEnum("status").notNull().default("draft"),
     supplierId: integer("supplier_id")
       .notNull()
@@ -695,6 +702,7 @@ export const stockRequest = pgTable(
     note: text("note"),
     /** Human document number, e.g. REQ-SPX-000003. */
     number: text("number").notNull(),
+    source: recordSourceEnum("source").notNull().default("form"),
     status: stockRequestStatusEnum("status").notNull().default("requested"),
     /** The transfer that fulfilled it. */
     transferId: integer("transfer_id").references(() => stockTransfer.id),
@@ -765,6 +773,25 @@ export const companySettings = pgTable(
     askTallyDisabledById: text("ask_tally_disabled_by_id").references(
       () => user.id
     ),
+    /**
+     * Whether Ask Tally may draft changes for people to confirm. Works only
+     * while Ask Tally itself is on; given behind its own consent screen.
+     */
+    askTallyDraftsEnabled: boolean("ask_tally_drafts_enabled")
+      .notNull()
+      .default(false),
+    askTallyDraftsEnabledAt: timestamp("ask_tally_drafts_enabled_at", {
+      withTimezone: true,
+    }),
+    askTallyDraftsEnabledById: text(
+      "ask_tally_drafts_enabled_by_id"
+    ).references(() => user.id),
+    askTallyDraftsDisabledAt: timestamp("ask_tally_drafts_disabled_at", {
+      withTimezone: true,
+    }),
+    askTallyDraftsDisabledById: text(
+      "ask_tally_drafts_disabled_by_id"
+    ).references(() => user.id),
     /** Null means `TALLY_COMPANY_NAME`, or the demo name. */
     companyName: text("company_name"),
     /** Pre-fills a new product's reorder point. */
@@ -860,5 +887,7 @@ export type PurchaseOrderStatus =
 
 export type StockRequestStatus =
   (typeof stockRequestStatusEnum.enumValues)[number];
+
+export type RecordSource = (typeof recordSourceEnum.enumValues)[number];
 
 export type Unit = (typeof unitEnum.enumValues)[number];

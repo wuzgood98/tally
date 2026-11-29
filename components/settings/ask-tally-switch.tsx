@@ -2,20 +2,24 @@
 
 import { toast } from "@ui-sdk/react/toast";
 import { LockKeyhole, Sparkles, TriangleAlert } from "lucide-react";
-import { useOptimistic, useState, useTransition } from "react";
 
 import { switchAskTally } from "@/app/(app)/settings/actions";
+import {
+  ConsentSwitchRow,
+  GoodToKnow,
+  useConsentSwitch,
+} from "@/components/settings/consent-switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Frame, FramePanel } from "@/components/ui/frame";
-import { Switch } from "@/components/ui/switch";
 import type { AskTallyState } from "@/lib/ask/settings";
-import { cn } from "@/lib/utils";
 
 interface AskTallySwitchProps {
   readonly state: AskTallyState;
   /** "Efua Asante on 15 Nov 2026", once someone has turned it on. */
   readonly turnedOn: string | null;
   readonly hourlyLimit: number;
+  /** Ask Tally may draft changes (`isAskTallyDraftsOn`). */
+  readonly drafting?: boolean;
 }
 
 /** What the consent screen asks head office to know, in short. */
@@ -85,97 +89,48 @@ const Status = ({
  * the consent screen; turning it off takes nothing away, so it's one click.
  */
 export const AskTallySwitch = ({
+  drafting = false,
   state,
   turnedOn,
   hourlyLimit,
 }: AskTallySwitchProps) => {
   const optedIn = state === "on" || state === "on_no_key";
-  const [shown, setShown] = useOptimistic(optedIn);
-  const [pending, startTransition] = useTransition();
-  const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const turnOff = () => {
-    setError(null);
-    startTransition(async () => {
-      setShown(false);
-      const result = await switchAskTally(false);
-      setError(result.error);
-
-      if (result.error === null) {
-        toast.success("Ask Tally turned off", {
-          description: "It's gone from everyone's palette.",
-        });
-      }
+  const { consent, error, onCheckedChange, pending, setConsent, shown } =
+    useConsentSwitch({
+      flip: switchAskTally,
+      offToast: {
+        description: "It's gone from everyone's palette.",
+        title: "Ask Tally turned off",
+      },
+      optedIn,
     });
-  };
-
-  const lit = shown && state !== "on_no_key";
 
   return (
     <Frame>
       <FramePanel>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid size-10 place-items-center rounded-lg transition-colors duration-150",
-              lit ? "bg-brand-soft text-brand" : "bg-surface-2 text-ink-3"
-            )}
-          >
-            <Sparkles className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <p
-              className="flex items-center gap-2 font-medium"
-              id="ask-switch-label"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-2 shrink-0 rounded-full transition duration-150",
-                  lit ? "bg-good ring-good/20 ring-3" : "bg-ink-3"
-                )}
-              />
-              Ask Tally for everyone but cashiers
-            </p>
-            <p className="text-ink-3 text-xs" id="ask-switch-hint">
-              Sends each question, with the figures needed to answer it, to
-              OpenRouter.
-            </p>
-          </div>
-          <Switch
-            aria-describedby="ask-switch-hint"
-            aria-labelledby="ask-switch-label"
-            checked={shown}
-            disabled={state === "no_key" || pending}
-            onCheckedChange={(next) => {
-              if (next) {
-                setError(null);
-                setConsent(true);
-              } else {
-                turnOff();
-              }
-            }}
-            size="lg"
-          />
-          <div className="col-start-2 col-end-4">
-            <div aria-live="polite">
-              <Status state={state} turnedOn={turnedOn} />
-            </div>
-            {error === null ? null : (
-              <p className="text-danger mt-1 text-xs" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-        </div>
+        <ConsentSwitchRow
+          checked={shown}
+          disabled={state === "no_key" || pending}
+          error={error}
+          hint="Sends each question, with the figures needed to answer it, to OpenRouter."
+          icon={<Sparkles className="size-5" />}
+          label="Ask Tally for everyone but cashiers"
+          lit={shown && state !== "on_no_key"}
+          onCheckedChange={onCheckedChange}
+          status={<Status state={state} turnedOn={turnedOn} />}
+        />
       </FramePanel>
       <FramePanel>
         <dl className="grid gap-3 sm:grid-cols-3 sm:gap-0">
           {[
             { label: "questions per person", value: `${hourlyLimit} / hour` },
-            { label: "never changes stock", value: "Reads only" },
+            drafting
+              ? {
+                  label: "nothing changes until someone confirms",
+                  value: "Drafts only",
+                }
+              : { label: "never changes stock", value: "Reads only" },
             { label: "each person sees only what they may", value: "By role" },
           ].map((fact) => (
             <div
@@ -212,22 +167,7 @@ export const AskTallySwitch = ({
         pendingLabel="Turning on…"
         title="Turn on Ask Tally?"
       >
-        <div className="mt-4">
-          <p className="text-ink-3 mb-1.5 text-xs font-medium">Good to know</p>
-          <ul className="border-line border-t border-dashed">
-            {goodToKnow(hourlyLimit).map((item) => (
-              <li
-                className="border-line text-ink-2 grid grid-cols-[3rem_1fr] gap-2.5 border-b border-dashed py-1.75 text-sm last:border-0 last:pb-0"
-                key={item.figure}
-              >
-                <b className="figures text-ink text-xs leading-5 font-medium">
-                  {item.figure}
-                </b>
-                <span>{item.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <GoodToKnow items={goodToKnow(hourlyLimit)} />
       </ConfirmDialog>
     </Frame>
   );

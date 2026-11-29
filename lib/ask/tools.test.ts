@@ -280,8 +280,10 @@ describe("what the tools hand the model", () => {
         await Promise.resolve({
           active: true,
           categoryName: "Rice & grains",
+          defaultSupplierId: 1,
           id: 7,
           name: "Rice 5kg",
+          reorderPoint: 10,
           sellPrice: 15_050,
           sku: "RICE-5",
           supplierName: "Accra Foods",
@@ -291,9 +293,27 @@ describe("what the tools hand the model", () => {
         await Promise.resolve(new Map([["KSI", 6]])),
       productLevels: async () =>
         await Promise.resolve([
-          { binLocation: "A3", branchId: "SPX", onHand: 12, stocked: true },
-          { binLocation: null, branchId: "KSI", onHand: -2, stocked: true },
-          { binLocation: null, branchId: "TMA", onHand: 0, stocked: false },
+          {
+            binLocation: "A3",
+            branchId: "SPX",
+            onHand: 12,
+            reorderOverride: null,
+            stocked: true,
+          },
+          {
+            binLocation: null,
+            branchId: "KSI",
+            onHand: -2,
+            reorderOverride: null,
+            stocked: true,
+          },
+          {
+            binLocation: null,
+            branchId: "TMA",
+            onHand: 0,
+            reorderOverride: null,
+            stocked: false,
+          },
         ]),
       productUnitsSold: async () =>
         await Promise.resolve(new Map([["SPX", 30]])),

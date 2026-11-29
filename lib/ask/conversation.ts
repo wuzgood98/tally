@@ -8,6 +8,8 @@ import type { UIMessage } from "ai";
 import { z } from "zod";
 
 import { ALL_WORDS } from "@/lib/ask/context";
+import { byDraftTool, DRAFT_KINDS, toolDraftsSchema } from "@/lib/ask/drafts";
+import type { AskDraft } from "@/lib/ask/drafts";
 import { branchArgument } from "@/lib/ask/tool-kit";
 import type { AskTools } from "@/lib/ask/tools";
 
@@ -38,6 +40,33 @@ export interface ToolLinks {
    */
   readonly labels: ReadonlyMap<string, string>;
 }
+
+/** A draft to show as a card, keyed by the tool call that made it. */
+export interface MessageDraft {
+  readonly key: string;
+  readonly draft: AskDraft;
+}
+
+/**
+ * The drafts a message's tools returned, in order. Each is parsed, so a
+ * card only ever shows what Confirm would accept.
+ */
+export const messageDrafts = (message: UIMessage): readonly MessageDraft[] => {
+  const found: MessageDraft[] = [];
+
+  for (const part of message.parts) {
+    if (part.type === "dynamic-tool" && part.state === "output-available") {
+      const output = toolDraftsSchema.safeParse(part.output);
+      const drafts = output.success ? output.data.drafts : [];
+
+      for (const [index, draft] of drafts.entries()) {
+        found.push({ draft, key: `${part.toolCallId}-${index}` });
+      }
+    }
+  }
+
+  return found;
+};
 
 /** The text of a message's text parts, as one markdown string. */
 export const messageText = (message: UIMessage): string => {
@@ -125,6 +154,7 @@ export const linkRecords = (
 /** What each tool is doing, for the status line. Every tool needs one. */
 const TOOL_PHRASES: ReadonlyMap<string, string> = new Map(
   Object.entries({
+    ...byDraftTool((kind) => DRAFT_KINDS[kind].running),
     bestSellers: "Checking the best sellers",
     findProducts: "Looking up products",
     lowStock: "Checking what's low",

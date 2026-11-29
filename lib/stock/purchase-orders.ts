@@ -32,6 +32,7 @@ import {
 import type { Actor } from "@/lib/permissions";
 import { StockError } from "@/lib/stock/errors";
 import { nextDocumentNumber } from "@/lib/stock/ledger";
+import type { RecordOptions } from "@/lib/stock/record-options";
 import { DAY_MS } from "@/lib/time";
 
 export const MAX_ORDER_LINES = 200;
@@ -165,7 +166,8 @@ const totalOf = (
 export const draftPurchaseOrder = async (
   db: Db,
   actor: Actor,
-  rawInput: DraftOrderRawInput
+  rawInput: DraftOrderRawInput,
+  { source = "form" }: RecordOptions = {}
 ): Promise<OrderResult> => {
   const input = parse(draftOrderInput, rawInput, "Check the order.");
 
@@ -207,6 +209,7 @@ export const draftPurchaseOrder = async (
         createdById: actor.id,
         note: textOrNull(input.note),
         number,
+        source,
         supplierId: input.supplierId,
         totalCost: totalOf(lines),
       })

@@ -5,6 +5,7 @@
  */
 
 import type { AskScope } from "@/lib/ask/context";
+import { draftableKinds, mayDraftAt } from "@/lib/ask/drafts";
 import {
   canAskTally,
   canViewBranchReport,
@@ -60,17 +61,52 @@ export const askSuggestions = (
 };
 
 /**
- * What the palette needs for Ask Tally: its suggestions, or null when Ask
- * Tally is off or isn't for this person.
+ * The one change an empty Ask offers to draft, when drafting is on: for the
+ * branch on screen, and only one this person may make there. None for all
+ * branches, since a draft is for one branch.
+ */
+export const draftSuggestion = (
+  actor: Actor,
+  here: SuggestionPlace | null
+): string | null => {
+  if (here === null) {
+    return null;
+  }
+
+  if (mayDraftAt("stock_request", actor, here)) {
+    return `Request what's low at ${here.name} from the warehouse`;
+  }
+
+  return mayDraftAt("purchase_order", actor, here)
+    ? `Draft orders for what's low at ${here.name}`
+    : null;
+};
+
+export interface AskPaletteSettings {
+  readonly suggestions: readonly string[];
+  /** Ask Tally may draft changes for this person to confirm. */
+  readonly drafting: boolean;
+}
+
+/** Where the company's switches stand for this request. */
+export interface AskSwitches {
+  /** From `askTallyOn()`: the server's key and the company's opt-in. */
+  readonly askOn: boolean;
+  /** From `askTallyDraftsOn()`: whether Ask Tally may draft changes. */
+  readonly draftsOn?: boolean;
+}
+
+/**
+ * What the palette needs for Ask Tally: its suggestions and whether it may
+ * draft, or null when Ask Tally is off or isn't for this person.
  */
 export const askPaletteSettings = (
   actor: Actor,
   scope: AskScope,
   branches: readonly SuggestionPlace[],
-  /** From `askTallyOn()`: the server's key and the company's opt-in. */
-  on: boolean
-): { readonly suggestions: readonly string[] } | null => {
-  if (!on || !canAskTally(actor)) {
+  { askOn, draftsOn = false }: AskSwitches
+): AskPaletteSettings | null => {
+  if (!askOn || !canAskTally(actor)) {
     return null;
   }
 
@@ -79,5 +115,16 @@ export const askPaletteSettings = (
       ? branches.find((item) => item.id === scope.branchId)
       : undefined;
 
-  return { suggestions: askSuggestions(actor, here ?? null) };
+  const drafting = draftsOn && draftableKinds(actor, branches).length > 0;
+  const questions = askSuggestions(actor, here ?? null);
+  const draft = drafting ? draftSuggestion(actor, here ?? null) : null;
+
+  return {
+    drafting,
+    // The draft takes the last place, so the list stays the same length.
+    suggestions:
+      draft === null
+        ? questions
+        : [...questions.slice(0, MAX_SUGGESTIONS - 1), draft],
+  };
 };

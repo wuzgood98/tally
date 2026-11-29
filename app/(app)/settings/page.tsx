@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AskTallyDraftsSwitch } from "@/components/settings/ask-tally-drafts-switch";
 import { AskTallySwitch } from "@/components/settings/ask-tally-switch";
 import { CompanyForm } from "@/components/settings/company-form";
 import { OfficeLinks } from "@/components/settings/office-links";
@@ -16,7 +17,11 @@ import {
   FramePanel,
 } from "@/components/ui/frame";
 import { PageHeader } from "@/components/ui/page-header";
-import { ASK_HOURLY_LIMIT, askTallyState } from "@/lib/ask/settings";
+import {
+  ASK_HOURLY_LIMIT,
+  askTallyState,
+  isAskTallyDraftsOn,
+} from "@/lib/ask/settings";
 import { badgeBarcode } from "@/lib/badge";
 import type { Stamp } from "@/lib/company";
 import { getDb } from "@/lib/db";
@@ -172,9 +177,18 @@ const SettingsPage = async () => {
             Questions about stock in plain words, from the command palette.
           </SectionHeading>
           <AskTallySwitch
+            drafting={isAskTallyDraftsOn(
+              company.askTally.on,
+              company.askTallyDrafts.on
+            )}
             hourlyLimit={ASK_HOURLY_LIMIT}
             state={askTallyState(company.askTally.on)}
             turnedOn={stampLabel(company.askTally.turnedOn)}
+          />
+          <AskTallyDraftsSwitch
+            askOn={askTallyState(company.askTally.on) === "on"}
+            optedIn={company.askTallyDrafts.on}
+            turnedOn={stampLabel(company.askTallyDrafts.turnedOn)}
           />
         </section>
       ) : null}

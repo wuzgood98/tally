@@ -33,6 +33,13 @@ export interface Stamp {
   readonly by: string;
 }
 
+/** A company-wide opt-in, and who last turned it on and off. */
+export interface OptIn {
+  readonly on: boolean;
+  readonly turnedOn: Stamp | null;
+  readonly turnedOff: Stamp | null;
+}
+
 export interface CompanySettings {
   readonly companyName: string;
   readonly defaultReorderPoint: number;
@@ -40,11 +47,12 @@ export interface CompanySettings {
   readonly receiptFooter: string | null;
   readonly saved: Stamp | null;
   /** The company's opt-in only; the server also needs a key (`lib/ask/settings.ts`). */
-  readonly askTally: {
-    readonly on: boolean;
-    readonly turnedOn: Stamp | null;
-    readonly turnedOff: Stamp | null;
-  };
+  readonly askTally: OptIn;
+  /**
+   * Whether Ask Tally may draft changes for people to confirm: the opt-in
+   * only, which counts only while Ask Tally is on (`isAskTallyDraftsOn`).
+   */
+  readonly askTallyDrafts: OptIn;
 }
 
 /** Line breaks kept (a footer may be two lines), but no blank lines. */
@@ -94,11 +102,18 @@ export const readCompanySettings = async (
   const savedBy = alias(user, "saved_by");
   const enabledBy = alias(user, "ask_enabled_by");
   const disabledBy = alias(user, "ask_disabled_by");
+  const draftsEnabledBy = alias(user, "ask_drafts_enabled_by");
+  const draftsDisabledBy = alias(user, "ask_drafts_disabled_by");
 
   const [row] = await db
     .select({
       askTallyDisabledAt: companySettings.askTallyDisabledAt,
       askTallyDisabledBy: disabledBy.name,
+      askTallyDraftsDisabledAt: companySettings.askTallyDraftsDisabledAt,
+      askTallyDraftsDisabledBy: draftsDisabledBy.name,
+      askTallyDraftsEnabled: companySettings.askTallyDraftsEnabled,
+      askTallyDraftsEnabledAt: companySettings.askTallyDraftsEnabledAt,
+      askTallyDraftsEnabledBy: draftsEnabledBy.name,
       askTallyEnabled: companySettings.askTallyEnabled,
       askTallyEnabledAt: companySettings.askTallyEnabledAt,
       askTallyEnabledBy: enabledBy.name,
@@ -114,11 +129,20 @@ export const readCompanySettings = async (
     .leftJoin(
       disabledBy,
       eq(disabledBy.id, companySettings.askTallyDisabledById)
+    )
+    .leftJoin(
+      draftsEnabledBy,
+      eq(draftsEnabledBy.id, companySettings.askTallyDraftsEnabledById)
+    )
+    .leftJoin(
+      draftsDisabledBy,
+      eq(draftsDisabledBy.id, companySettings.askTallyDraftsDisabledById)
     );
 
   if (row === undefined) {
     return {
       askTally: { on: false, turnedOff: null, turnedOn: null },
+      askTallyDrafts: { on: false, turnedOff: null, turnedOn: null },
       companyName: fallbackCompanyName(env),
       defaultReorderPoint: DEFAULT_REORDER_POINT,
       receiptFooter: null,
@@ -131,6 +155,14 @@ export const readCompanySettings = async (
       on: row.askTallyEnabled,
       turnedOff: stamp(row.askTallyDisabledAt, row.askTallyDisabledBy),
       turnedOn: stamp(row.askTallyEnabledAt, row.askTallyEnabledBy),
+    },
+    askTallyDrafts: {
+      on: row.askTallyDraftsEnabled,
+      turnedOff: stamp(
+        row.askTallyDraftsDisabledAt,
+        row.askTallyDraftsDisabledBy
+      ),
+      turnedOn: stamp(row.askTallyDraftsEnabledAt, row.askTallyDraftsEnabledBy),
     },
     companyName: row.companyName ?? fallbackCompanyName(env),
     defaultReorderPoint: row.defaultReorderPoint,
@@ -202,6 +234,19 @@ export const assertCanSwitchAskTally = (actor: Actor): void => {
   }
 };
 
+/** Who may flip one of Ask Tally's switches, then which way: on or off. */
+const askSwitchTo = (actor: Actor, raw: boolean): boolean => {
+  assertCanSwitchAskTally(actor);
+
+  const parsed = askTallyInput.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new StockError("invalid_input", "Choose on or off.");
+  }
+
+  return parsed.data;
+};
+
 /**
  * Head office turns Ask Tally on for the company (the settings page asks for
  * consent first) or off. The row keeps who did each, and when.
@@ -211,15 +256,9 @@ export const setAskTally = async (
   actor: Actor,
   raw: boolean
 ): Promise<void> => {
-  assertCanSwitchAskTally(actor);
+  const on = askSwitchTo(actor, raw);
 
-  const parsed = askTallyInput.safeParse(raw);
-
-  if (!parsed.success) {
-    throw new StockError("invalid_input", "Choose on or off.");
-  }
-
-  const values = parsed.data
+  const values = on
     ? {
         askTallyEnabled: true,
         askTallyEnabledAt: sql`now()`,
@@ -229,6 +268,44 @@ export const setAskTally = async (
         askTallyDisabledAt: sql`now()`,
         askTallyDisabledById: actor.id,
         askTallyEnabled: false,
+      };
+
+  await writeCompanyRow(db, values);
+};
+
+/**
+ * Head office lets Ask Tally draft changes for people to confirm (the page
+ * asks for consent first), or stops it. Drafting needs Ask Tally on, so it
+ * can't be turned on before; turning Ask Tally off leaves this as it is.
+ */
+export const setAskTallyDrafts = async (
+  db: Db,
+  actor: Actor,
+  raw: boolean
+): Promise<void> => {
+  const on = askSwitchTo(actor, raw);
+
+  if (on) {
+    const settings = await readCompanySettings(db);
+
+    if (!settings.askTally.on) {
+      throw new StockError(
+        "conflict",
+        "Turn on Ask Tally first: drafting is part of it."
+      );
+    }
+  }
+
+  const values = on
+    ? {
+        askTallyDraftsEnabled: true,
+        askTallyDraftsEnabledAt: sql`now()`,
+        askTallyDraftsEnabledById: actor.id,
+      }
+    : {
+        askTallyDraftsDisabledAt: sql`now()`,
+        askTallyDraftsDisabledById: actor.id,
+        askTallyDraftsEnabled: false,
       };
 
   await writeCompanyRow(db, values);

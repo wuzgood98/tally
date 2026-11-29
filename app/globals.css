@@ -295,6 +295,27 @@
   }
 }
 
+/*
+ * An Ask Tally draft arriving in the conversation settles in rather than
+ * popping up mid-answer. It arrives once per draft, so it can afford this.
+ */
+@utility draft-in {
+  transition:
+    opacity 200ms var(--ease-out-quick),
+    translate 220ms var(--ease-out-quick);
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    @starting-style {
+      translate: none;
+    }
+  }
+}
+
 /* Toasts rise from the edge they sit on and fade as they go. */
 @utility toast-motion {
   translate: var(--toast-swipe-x, 0px) var(--toast-swipe-y, 0px);

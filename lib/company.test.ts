@@ -7,6 +7,7 @@ import {
   readCompanySettings,
   saveCompany,
   setAskTally,
+  setAskTallyDrafts,
 } from "@/lib/company";
 import { createTestWorld, rejection } from "@/test/db";
 import type { TestWorld } from "@/test/db";
@@ -29,6 +30,7 @@ describe("readCompanySettings", () => {
 
     expect(settings).toMatchObject({
       askTally: { on: false, turnedOff: null, turnedOn: null },
+      askTallyDrafts: { on: false, turnedOff: null, turnedOn: null },
       companyName: "Kumasi Traders",
       defaultReorderPoint: 10,
       receiptFooter: null,
@@ -142,6 +144,48 @@ describe("setAskTally", () => {
     const settings = await readCompanySettings(world.db, {});
 
     expect(settings.askTally.on).toBe(false);
+  });
+});
+
+describe("setAskTallyDrafts", () => {
+  it("needs Ask Tally on first", async () => {
+    await setAskTally(world.db, world.admin, false);
+
+    const error = await rejection(
+      setAskTallyDrafts(world.db, world.admin, true)
+    );
+
+    expect(error.code).toBe("conflict");
+    const settings = await readCompanySettings(world.db, {});
+
+    expect(settings.askTallyDrafts.on).toBe(false);
+  });
+
+  it("records who turned it on and off, and outlives Ask Tally's switch", async () => {
+    await setAskTally(world.db, world.admin, true);
+    await setAskTallyDrafts(world.db, world.admin, true);
+    await setAskTally(world.db, world.admin, false);
+
+    const kept = await readCompanySettings(world.db, {});
+
+    expect(kept.askTallyDrafts.on).toBe(true);
+    expect(kept.askTallyDrafts.turnedOn?.by).toBeTypeOf("string");
+
+    await setAskTallyDrafts(world.db, world.admin, false);
+    const off = await readCompanySettings(world.db, {});
+
+    expect(off.askTallyDrafts.on).toBe(false);
+    expect(off.askTallyDrafts.turnedOff?.by).toBe(
+      kept.askTallyDrafts.turnedOn?.by
+    );
+  });
+
+  it("refuses a manager", async () => {
+    const error = await rejection(
+      setAskTallyDrafts(world.db, world.spintexManager, false)
+    );
+
+    expect(error.code).toBe("forbidden");
   });
 });
 

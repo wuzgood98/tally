@@ -11,6 +11,7 @@ import type { AskData } from "@/lib/ask/data";
 import { askInstructions } from "@/lib/ask/instructions";
 import { ASK_MAX_OUTPUT_TOKENS, ASK_MAX_STEPS } from "@/lib/ask/settings";
 import { askTools } from "@/lib/ask/tools";
+import { DRAFT_TOOL_NAMES, newDraftBudget } from "@/lib/ask/tools-drafts";
 
 interface AskAgentOptions {
   readonly model: LanguageModel;
@@ -18,6 +19,8 @@ interface AskAgentOptions {
   readonly data: AskData;
   readonly companyName: string;
   readonly viewerName: string;
+  /** Whether Ask Tally may draft changes (`askTallyDraftsOn()`). */
+  readonly drafting?: boolean;
   /**
    * Retries after a failed model call. Free models are rate limited, so a
    * retry mostly spends the day's allowance; one is enough.
@@ -33,11 +36,13 @@ export const createAskAgent = ({
   companyName,
   context,
   data,
+  drafting = false,
   maxRetries = 1,
   model,
   viewerName,
 }: AskAgentOptions) => {
-  const tools = askTools({ context, data });
+  // One budget per answer: the agent is built for each question.
+  const tools = askTools({ context, data }, drafting ? newDraftBudget() : null);
 
   if (tools === null) {
     throw new Error(
@@ -53,8 +58,16 @@ export const createAskAgent = ({
     }
   }
 
+  const draftNames = DRAFT_TOOL_NAMES.filter(
+    (name) => tools[name] !== undefined
+  );
+
   return new ToolLoopAgent({
-    instructions: askInstructions(context, { companyName, viewerName }),
+    instructions: askInstructions(context, {
+      companyName,
+      drafts: draftNames,
+      viewerName,
+    }),
     maxOutputTokens: ASK_MAX_OUTPUT_TOKENS,
     maxRetries,
     model,

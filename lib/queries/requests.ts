@@ -127,6 +127,7 @@ export const getStockRequest = async (id: number) => {
       note: stockRequest.note,
       number: stockRequest.number,
       requestedBy: requester.name,
+      source: stockRequest.source,
       status: stockRequest.status,
       storeName: store.name,
       transferId: stockRequest.transferId,

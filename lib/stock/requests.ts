@@ -23,6 +23,7 @@ import { canDispatchTransfer, canRequestStock } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions";
 import { StockError } from "@/lib/stock/errors";
 import { nextDocumentNumber } from "@/lib/stock/ledger";
+import type { RecordOptions } from "@/lib/stock/record-options";
 import { dispatchTransfer, MAX_TRANSFER_QUANTITY } from "@/lib/stock/transfer";
 
 export const MAX_REQUEST_LINES = 200;
@@ -130,7 +131,8 @@ const loadBranches = async (db: Db, storeId: string) => {
 export const requestStock = async (
   db: Db,
   actor: Actor,
-  rawInput: StockRequestRawInput
+  rawInput: StockRequestRawInput,
+  { source = "form" }: RecordOptions = {}
 ): Promise<StockRequestResult> => {
   const input = parse(stockRequestInput, rawInput, "Check the request.");
 
@@ -181,6 +183,7 @@ export const requestStock = async (
         fromBranchId: warehouseId,
         note: textOrNull(input.note),
         number,
+        source,
       })
       .returning({ id: stockRequest.id });
 

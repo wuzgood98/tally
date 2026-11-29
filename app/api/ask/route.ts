@@ -17,7 +17,7 @@ import { serverAskData } from "@/lib/ask/data-server";
 import { trimHistory } from "@/lib/ask/history";
 import { createRateLimiter } from "@/lib/ask/rate-limit";
 import { ASK_HOURLY_LIMIT, askModelIds } from "@/lib/ask/settings";
-import { askTallyOn } from "@/lib/ask/switch";
+import { askTallyDraftsOn, askTallyOn } from "@/lib/ask/switch";
 import { formatDateTime } from "@/lib/format";
 import { canAskTally } from "@/lib/permissions";
 import { getCompanyName } from "@/lib/queries/company";
@@ -122,10 +122,11 @@ export const POST = async (request: Request): Promise<Response> => {
     );
   }
 
-  const [scope, branches, companyName] = await Promise.all([
+  const [scope, branches, companyName, drafting] = await Promise.all([
     getScope(viewer),
     listBranches(),
     getCompanyName(),
+    askTallyDraftsOn(),
   ]);
 
   // OpenRouter tries these in order when the first is busy or gone.
@@ -135,6 +136,7 @@ export const POST = async (request: Request): Promise<Response> => {
     companyName,
     context: { branches, now: new Date(), scope, viewer },
     data: serverAskData,
+    drafting,
     model: openrouter(models[0], { models: [...models] }),
     viewerName: viewer.name,
   });

@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { DraftKindIcon } from "@/components/ask/draft-kind-icon";
 import { askRunningTool, askStatusLine } from "@/lib/ask/conversation";
+import { byDraftTool } from "@/lib/ask/drafts";
 import type { AskTools } from "@/lib/ask/tools";
 
 const ICON = "size-3.5 shrink-0";
@@ -30,6 +32,7 @@ const THINKING = <Brain aria-hidden="true" className={ICON} />;
  */
 const TOOL_ICONS: ReadonlyMap<string, ReactNode> = new Map(
   Object.entries({
+    ...byDraftTool((kind) => <DraftKindIcon className={ICON} kind={kind} />),
     bestSellers: <Trophy aria-hidden="true" className={ICON} />,
     findProducts: <PackageSearch aria-hidden="true" className={ICON} />,
     lowStock: <TriangleAlert aria-hidden="true" className={ICON} />,
