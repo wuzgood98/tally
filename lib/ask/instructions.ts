@@ -6,7 +6,8 @@
 
 import { scopeName } from "@/lib/ask/context";
 import type { AskContext } from "@/lib/ask/context";
-import type { DraftToolName } from "@/lib/ask/tools-drafts";
+import { DRAFT_KIND_ORDER, DRAFT_KINDS } from "@/lib/ask/drafts";
+import type { DraftToolName } from "@/lib/ask/drafts";
 import { formatLongDate } from "@/lib/format";
 import { canViewEveryBranchReport, canViewReports } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/site";
@@ -44,13 +45,6 @@ const reportLine = (viewer: AskContext["viewer"], home: string | undefined) => {
   return `This person can see the reports (sellers, shrinkage, stock value) for ${home} only. A report question that names no branch is about ${home}, whatever they're looking at; leave the branch out of report tools.`;
 };
 
-/** What drafts can stand for, by tool. */
-const DRAFT_WORDS = {
-  draftPurchaseOrders: "purchase orders",
-  draftReorderPoint: "a reorder point",
-  draftStockRequest: "a stock request to the warehouse",
-} as const satisfies Record<DraftToolName, string>;
-
 const draftRules = (drafts: readonly DraftToolName[]): readonly string[] => {
   if (drafts.length === 0) {
     return [
@@ -58,7 +52,16 @@ const draftRules = (drafts: readonly DraftToolName[]): readonly string[] => {
     ];
   }
 
-  const kinds = drafts.map((name) => DRAFT_WORDS[name]).join(", ");
+  const offered = new Set<DraftToolName>(drafts);
+  const words: string[] = [];
+
+  for (const kind of DRAFT_KIND_ORDER) {
+    if (offered.has(DRAFT_KINDS[kind].tool)) {
+      words.push(DRAFT_KINDS[kind].promptWords);
+    }
+  }
+
+  const kinds = words.join(", ");
 
   return [
     `You can draft ${kinds} for this person to confirm; nothing else. You never change anything yourself: a draft shows as a card with a Confirm button, and only their press makes the change.`,

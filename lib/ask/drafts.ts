@@ -8,6 +8,12 @@
 
 import { z } from "zod";
 
+import {
+  canDraftPurchaseOrder,
+  canRequestStock,
+  canSetReorderPoint,
+} from "@/lib/permissions";
+import type { Actor } from "@/lib/permissions";
 import { queryString } from "@/lib/search-params";
 
 /** Cards one answer may carry; beyond that, the form. */
@@ -131,9 +137,120 @@ export const draftEditHref = (draft: AskDraft): string => {
   }
 };
 
-/** Whether a tool's output carries drafts, read on the client. */
-export const isDraftsResult = (output: unknown): output is AskDraftsResult =>
-  typeof output === "object" &&
-  output !== null &&
-  "drafts" in output &&
-  Array.isArray(output.drafts);
+/**
+ * A tool's output, read on the client: the drafts in it, each parsed, so a
+ * card only ever shows what Confirm would accept. Output without drafts
+ * fails to parse; a draft that doesn't parse is dropped.
+ */
+export const toolDraftsSchema = z.object({
+  drafts: z.array(z.unknown()).transform((items) =>
+    items.flatMap((item) => {
+      const parsed = askDraftSchema.safeParse(item);
+
+      return parsed.success ? [parsed.data] : [];
+    })
+  ),
+});
+
+/** A branch as the drafting checks need it. */
+export interface DraftPlace {
+  readonly id: string;
+  readonly kind: string;
+}
+
+/**
+ * Everything that differs by kind of draft, in one place: the tool that
+ * makes it, its words, and who may make it where.
+ */
+interface DraftKindInfo {
+  /** The draft tool that makes this kind. */
+  readonly tool: string;
+  /** "stock request", for the card's title. */
+  readonly noun: string;
+  /** "Requested", once Confirm made it. */
+  readonly done: string;
+  /** What the prompt says may be drafted. */
+  readonly promptWords: string;
+  /** The status line while the tool runs. */
+  readonly running: string;
+  /** Only stores may make it, or any branch. */
+  readonly at: "store" | "any";
+  /** The form's own check, for this person at this branch. */
+  readonly may: (actor: Actor, branchId: string) => boolean;
+}
+
+export const DRAFT_KINDS = {
+  purchase_order: {
+    at: "any",
+    done: "Drafted",
+    may: canDraftPurchaseOrder,
+    noun: "purchase order",
+    promptWords: "purchase orders",
+    running: "Drafting purchase orders",
+    tool: "draftPurchaseOrders",
+  },
+  reorder_point: {
+    at: "any",
+    done: "Changed",
+    may: canSetReorderPoint,
+    noun: "reorder point",
+    promptWords: "a reorder point",
+    running: "Drafting a reorder point",
+    tool: "draftReorderPoint",
+  },
+  stock_request: {
+    at: "store",
+    done: "Requested",
+    may: canRequestStock,
+    noun: "stock request",
+    promptWords: "a stock request to the warehouse",
+    running: "Drafting a stock request",
+    tool: "draftStockRequest",
+  },
+} as const satisfies Record<AskDraftKind, DraftKindInfo>;
+
+/** The kinds in the order the prompt and the tool list name them. */
+export const DRAFT_KIND_ORDER = [
+  "stock_request",
+  "purchase_order",
+  "reorder_point",
+] as const satisfies readonly AskDraftKind[];
+
+export type DraftToolName = (typeof DRAFT_KINDS)[AskDraftKind]["tool"];
+
+/** Whether this person may make this kind of draft at this branch. */
+export const mayDraftAt = (
+  kind: AskDraftKind,
+  actor: Actor,
+  place: DraftPlace
+): boolean => {
+  const info: DraftKindInfo = DRAFT_KINDS[kind];
+
+  return (
+    (info.at === "any" || place.kind === "store") && info.may(actor, place.id)
+  );
+};
+
+/**
+ * The kinds this person may draft at some branch: the draft tools offered,
+ * and whether an empty Ask suggests one. Storekeepers and cashiers get none.
+ */
+export const draftableKinds = (
+  actor: Actor,
+  branches: readonly DraftPlace[]
+): readonly AskDraftKind[] =>
+  DRAFT_KIND_ORDER.filter((kind) =>
+    branches.some((place) => mayDraftAt(kind, actor, place))
+  );
+
+/**
+ * A value for every draft tool, picked by its kind: for maps keyed by tool
+ * name (status phrases, icons), so a new kind is added here only.
+ */
+export const byDraftTool = <T>(
+  pick: (kind: AskDraftKind) => T
+): Record<DraftToolName, T> => ({
+  [DRAFT_KINDS.purchase_order.tool]: pick("purchase_order"),
+  [DRAFT_KINDS.reorder_point.tool]: pick("reorder_point"),
+  [DRAFT_KINDS.stock_request.tool]: pick("stock_request"),
+});

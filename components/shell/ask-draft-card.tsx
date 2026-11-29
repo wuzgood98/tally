@@ -1,13 +1,13 @@
 "use client";
 
-import { Check, Gauge, Inbox, ShoppingCart } from "lucide-react";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import type { ReactNode } from "react";
 
+import { DraftKindIcon } from "@/components/ask/draft-kind-icon";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PendingLabel } from "@/components/ui/spinner";
-import { draftEditHref } from "@/lib/ask/drafts";
+import { DRAFT_KINDS, draftEditHref } from "@/lib/ask/drafts";
 import type { AskDraft, AskDraftLine, ConfirmDraft } from "@/lib/ask/drafts";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,25 +21,14 @@ type Phase =
   | { readonly kind: "done"; readonly label: string; readonly href: string }
   | { readonly kind: "discarded" };
 
-const KIND_WORDS: Record<AskDraft["kind"], string> = {
-  purchase_order: "purchase order",
-  reorder_point: "reorder point",
-  stock_request: "stock request",
-};
-
-const DONE_WORDS: Record<AskDraft["kind"], string> = {
-  purchase_order: "Drafted",
-  reorder_point: "Changed",
-  stock_request: "Requested",
-};
+/**
+ * Confirm never reached an answer (no connection, or the server failed). It
+ * may still have gone through, so the card says to check before retrying.
+ */
+const NO_ANSWER =
+  "Tally didn't answer, so this may or may not have gone through. Check before you try again, or use Edit in form.";
 
 const ICON = "text-ink-3 size-4 shrink-0";
-
-const KIND_ICONS: Record<AskDraft["kind"], ReactNode> = {
-  purchase_order: <ShoppingCart aria-hidden="true" className={ICON} />,
-  reorder_point: <Gauge aria-hidden="true" className={ICON} />,
-  stock_request: <Inbox aria-hidden="true" className={ICON} />,
-};
 
 /** What the card is about, in one line under its title. */
 const subtitle = (draft: AskDraft): string => {
@@ -127,7 +116,7 @@ export const AskDraftCard = ({
   onFollow,
 }: AskDraftCardProps) => {
   const [phase, setPhase] = useState<Phase>({ error: null, kind: "open" });
-  const words = KIND_WORDS[draft.kind];
+  const { done, noun: words } = DRAFT_KINDS[draft.kind];
 
   if (phase.kind === "discarded") {
     return (
@@ -142,7 +131,7 @@ export const AskDraftCard = ({
       <p className="text-ink-2 flex items-center gap-2 text-sm">
         <Check aria-hidden="true" className="text-brand size-4 shrink-0" />
         <span>
-          {DONE_WORDS[draft.kind]}:{" "}
+          {done}:{" "}
           <Link
             className="text-brand font-medium underline-offset-4 hover:underline"
             href={phase.href}
@@ -160,13 +149,17 @@ export const AskDraftCard = ({
   const confirm = async (): Promise<void> => {
     setPhase({ kind: "confirming" });
 
-    const outcome = await onConfirm(draft);
+    try {
+      const outcome = await onConfirm(draft);
 
-    setPhase(
-      outcome.ok
-        ? { href: outcome.href, kind: "done", label: outcome.label }
-        : { error: outcome.error, kind: "open" }
-    );
+      setPhase(
+        outcome.ok
+          ? { href: outcome.href, kind: "done", label: outcome.label }
+          : { error: outcome.error, kind: "open" }
+      );
+    } catch {
+      setPhase({ error: NO_ANSWER, kind: "open" });
+    }
   };
 
   return (
@@ -175,7 +168,7 @@ export const AskDraftCard = ({
       className="border-line bg-surface draft-in rounded-xl border"
     >
       <header className="flex items-start gap-2.5 px-3.5 pt-3">
-        {KIND_ICONS[draft.kind]}
+        <DraftKindIcon className={ICON} kind={draft.kind} />
         <div className="min-w-0">
           <h3 className="text-ink text-sm font-medium first-letter:uppercase">
             Draft {words}

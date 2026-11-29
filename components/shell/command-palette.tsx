@@ -53,6 +53,7 @@ import { shellIconButton } from "@/components/shell/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { ListScrollArea } from "@/components/ui/list-scroll-area";
 import type { ConfirmDraft } from "@/lib/ask/drafts";
+import type { AskPaletteSettings } from "@/lib/ask/suggestions";
 import { ACCOUNT_GROUP } from "@/lib/palette";
 import type {
   PaletteCommand,
@@ -303,14 +304,8 @@ const AskRow = ({ query }: { readonly query: string }) => (
   </CommandGroup>
 );
 
-/**
- * Ask Tally for this person: the questions an empty Ask offers, and whether
- * it may draft changes (`askPaletteSettings`).
- */
-export interface AskSettings {
-  readonly suggestions: readonly string[];
-  readonly drafting: boolean;
-}
+/** Ask Tally for this person (`askPaletteSettings`). */
+export type AskSettings = AskPaletteSettings;
 
 const placeholderFor = (subPage: string | undefined): string => {
   if (subPage === BRANCH_PAGE) {

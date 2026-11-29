@@ -16,20 +16,22 @@ import {
   ASK_MAX_DRAFT_QUANTITY,
   ASK_MAX_DRAFTS,
   ASK_MAX_REORDER_POINT,
+  DRAFT_KIND_ORDER,
+  DRAFT_KINDS,
+  draftableKinds,
+  mayDraftAt,
 } from "@/lib/ask/drafts";
 import type {
   AskDraft,
+  AskDraftKind,
   AskDraftLine,
   AskDraftsResult,
   AskSkipped,
+  DraftToolName,
 } from "@/lib/ask/drafts";
 import { branchArgument, defineTool } from "@/lib/ask/tool-kit";
 import type { ToolDeps } from "@/lib/ask/tool-kit";
-import {
-  canDraftPurchaseOrder,
-  canRequestStock,
-  canSetReorderPoint,
-} from "@/lib/permissions";
+import { countLabel, formatCount } from "@/lib/format";
 import type { ReorderLine } from "@/lib/queries/overview";
 import { topUpQuantity } from "@/lib/stock/top-up";
 
@@ -100,6 +102,8 @@ interface Wanted {
 interface Gathered {
   readonly wanted: readonly Wanted[];
   readonly skipped: readonly AskSkipped[];
+  /** Low products past the most lines one draft may carry. */
+  readonly cutOff: number;
 }
 
 /** The suggestion, kept within what a form line may carry. */
@@ -141,7 +145,11 @@ const gatherLow = (reorder: readonly ReorderLine[]): Gathered => {
     }
   }
 
-  return { skipped, wanted };
+  return {
+    cutOff: Math.max(reorder.length - ASK_MAX_DRAFT_LINES, 0),
+    skipped,
+    wanted,
+  };
 };
 
 /** The products named, at the quantity said or else the suggested one. */
@@ -194,7 +202,8 @@ const gatherNamed = async (
     }
   }
 
-  return { skipped, wanted };
+  // The argument allows no more products than a draft may carry.
+  return { cutOff: 0, skipped, wanted };
 };
 
 const gather = async (
@@ -212,46 +221,66 @@ const gather = async (
     : await gatherNamed(deps, products, reorder, branch.name);
 };
 
-/** The result once the drafts are made, spending the budget. */
 /** "a stock request for Spintex with 32 lines", so the model never counts. */
 const draftWords = (draft: AskDraft): string => {
   if (draft.kind === "reorder_point") {
-    return `${draft.productName}'s reorder point at ${draft.branchName}, from ${draft.from} to ${draft.to}`;
+    return `${draft.productName}'s reorder point at ${draft.branchName}, from ${formatCount(draft.from)} to ${formatCount(draft.to)}`;
   }
 
-  const lines = `${draft.lines.length} ${draft.lines.length === 1 ? "line" : "lines"}`;
+  const lines = countLabel(draft.lines.length, "line");
 
   return draft.kind === "stock_request"
     ? `a stock request for ${draft.branchName} with ${lines}`
     : `a purchase order for ${draft.branchName} from ${draft.supplierName} with ${lines}`;
 };
 
-const drafted = (
+interface DraftsMade {
+  readonly drafts: readonly AskDraft[];
+  readonly skipped: readonly AskSkipped[];
+  /** Low products past the most lines one draft may carry. */
+  readonly cutOff?: number;
+  /** Some drafts didn't fit in what was left of this answer's budget. */
+  readonly budgetSpent?: boolean;
+}
+
+/** Why the cut-off products were left out, for the model to pass on. */
+const cutOffWords = (cutOff: number): string =>
+  cutOff > 0
+    ? ` ${countLabel(cutOff, "low product")} of those didn't fit: one draft holds ${formatCount(ASK_MAX_DRAFT_LINES)} lines, so they need another draft or the form.`
+    : "";
+
+/**
+ * Takes the drafts out of this answer's budget, and words the result so
+ * the model quotes the counts rather than counting.
+ */
+const spendOnDrafts = (
   budget: DraftBudget,
-  drafts: readonly AskDraft[],
-  skipped: readonly AskSkipped[],
-  full: boolean
+  { budgetSpent = false, cutOff = 0, drafts, skipped }: DraftsMade
 ): AskDraftsResult => {
   budget.left -= drafts.length;
 
-  const products = `${skipped.length} ${skipped.length === 1 ? "product" : "products"}`;
+  const leftOutCount = skipped.length + cutOff;
+  const products = countLabel(leftOutCount, "product");
+  const cutOffNote = cutOffWords(cutOff);
 
   if (drafts.length === 0) {
     return {
       drafts,
-      say: `Nothing was drafted; ${products} left out. Say why, quoting that count.`,
+      say: `Nothing was drafted; ${products} left out. Say why, quoting that count.${cutOffNote}`,
       skipped,
     };
   }
 
   const leftOut =
-    skipped.length > 0 ? ` Say ${products} were left out, and why.` : "";
+    leftOutCount > 0
+      ? ` Say ${products} were left out, and why.${cutOffNote}`
+      : "";
 
   const what = `Drafted ${drafts.map(draftWords).join("; ")}: quote these counts, never count lines yourself.`;
 
   return {
     drafts,
-    say: `${what} ${CONFIRM_WORDS}${leftOut}${full ? ` ${FULL_WORDS}` : ""}`,
+    say: `${what} ${CONFIRM_WORDS}${leftOut}${budgetSpent ? ` ${FULL_WORDS}` : ""}`,
     skipped,
   };
 };
@@ -259,6 +288,60 @@ const drafted = (
 const noBudget = (): AskRefusal => ({
   error: `This answer already holds ${ASK_MAX_DRAFTS} drafts. ${FULL_WORDS}`,
 });
+
+/** How each draft tool asks for a branch, and says who may draft there. */
+const OPENINGS: Record<
+  AskDraftKind,
+  { readonly what: string; readonly denied: (branch: string) => string }
+> = {
+  purchase_order: {
+    denied: (branch) =>
+      `Only ${branch}'s manager, or head office, can order for it.`,
+    what: "order",
+  },
+  reorder_point: {
+    denied: (branch) =>
+      `Only ${branch}'s manager, or head office, can change its reorder points.`,
+    what: "reorder point",
+  },
+  stock_request: {
+    denied: (branch) =>
+      `Only ${branch}'s manager, or head office, can request stock for it.`,
+    what: "request",
+  },
+};
+
+/**
+ * What every draft tool does first: check the budget, settle on one
+ * branch, and run the form's own check for this person there.
+ */
+const openDraft = (
+  { context }: ToolDeps,
+  budget: DraftBudget,
+  kind: AskDraftKind,
+  branch: string | undefined
+): AskBranch | AskRefusal => {
+  if (budget.left <= 0) {
+    return noBudget();
+  }
+
+  const { denied, what } = OPENINGS[kind];
+  const place = singleBranch(context, branch, what);
+
+  if (isRefusal(place)) {
+    return place;
+  }
+
+  if (DRAFT_KINDS[kind].at === "store" && place.kind !== "store") {
+    return {
+      error: `Requests go from a store to the warehouse, and ${place.name} isn't a store.`,
+    };
+  }
+
+  return mayDraftAt(kind, context.viewer, place)
+    ? place
+    : { error: denied(place.name) };
+};
 
 const draftStockRequest = (deps: ToolDeps, budget: DraftBudget) =>
   defineTool({
@@ -272,35 +355,21 @@ const draftStockRequest = (deps: ToolDeps, budget: DraftBudget) =>
       branch,
       products,
     }): Promise<AskDraftsResult | AskRefusal> => {
-      const { context } = deps;
-
-      if (budget.left <= 0) {
-        return noBudget();
-      }
-
-      const store = singleBranch(context, branch, "request");
+      const store = openDraft(deps, budget, "stock_request", branch);
 
       if (isRefusal(store)) {
         return store;
       }
 
-      const warehouse = context.branches.find(
+      const warehouse = deps.context.branches.find(
         (item) => item.kind === "warehouse"
       );
 
-      if (store.kind !== "store" || warehouse === undefined) {
-        return {
-          error: `Requests go from a store to the warehouse, and ${store.name} isn't a store.`,
-        };
+      if (warehouse === undefined) {
+        return { error: "There's no warehouse to request stock from." };
       }
 
-      if (!canRequestStock(context.viewer, store.id)) {
-        return {
-          error: `Only ${store.name}'s manager, or head office, can request stock for it.`,
-        };
-      }
-
-      const { skipped, wanted } = await gather(deps, store, products);
+      const { cutOff, skipped, wanted } = await gather(deps, store, products);
 
       const drafts: AskDraft[] =
         wanted.length === 0
@@ -315,7 +384,7 @@ const draftStockRequest = (deps: ToolDeps, budget: DraftBudget) =>
               },
             ];
 
-      return drafted(budget, drafts, skipped, false);
+      return spendOnDrafts(budget, { cutOff, drafts, skipped });
     },
   });
 
@@ -357,22 +426,10 @@ const draftPurchaseOrders = (deps: ToolDeps, budget: DraftBudget) =>
       branch,
       products,
     }): Promise<AskDraftsResult | AskRefusal> => {
-      const { context } = deps;
-
-      if (budget.left <= 0) {
-        return noBudget();
-      }
-
-      const place = singleBranch(context, branch, "order");
+      const place = openDraft(deps, budget, "purchase_order", branch);
 
       if (isRefusal(place)) {
         return place;
-      }
-
-      if (!canDraftPurchaseOrder(context.viewer, place.id)) {
-        return {
-          error: `Only ${place.name}'s manager, or head office, can order for it.`,
-        };
       }
 
       const gathered = await gather(deps, place, products);
@@ -396,12 +453,12 @@ const draftPurchaseOrders = (deps: ToolDeps, budget: DraftBudget) =>
         }))
       );
 
-      return drafted(
-        budget,
+      return spendOnDrafts(budget, {
+        budgetSpent: over.length > 0,
+        cutOff: gathered.cutOff,
         drafts,
-        [...gathered.skipped, ...skipped, ...overflow],
-        over.length > 0
-      );
+        skipped: [...gathered.skipped, ...skipped, ...overflow],
+      });
     },
   });
 
@@ -423,22 +480,11 @@ const draftReorderPoint = (deps: ToolDeps, budget: DraftBudget) =>
       productId,
       reorderPoint,
     }): Promise<AskDraftsResult | AskRefusal> => {
-      const { context, data } = deps;
-
-      if (budget.left <= 0) {
-        return noBudget();
-      }
-
-      const place = singleBranch(context, branch, "reorder point");
+      const { data } = deps;
+      const place = openDraft(deps, budget, "reorder_point", branch);
 
       if (isRefusal(place)) {
         return place;
-      }
-
-      if (!canSetReorderPoint(context.viewer, place.id)) {
-        return {
-          error: `Only ${place.name}'s manager, or head office, can change its reorder points.`,
-        };
       }
 
       const [info, levels] = await Promise.all([
@@ -450,18 +496,23 @@ const draftReorderPoint = (deps: ToolDeps, budget: DraftBudget) =>
         return { error: "There's no such product." };
       }
 
+      if (!info.active) {
+        return {
+          error: `${info.name} is discontinued, so it has no reorder point to change.`,
+        };
+      }
+
       const level = levels.find((item) => item.branchId === place.id);
       const from = level?.reorderOverride ?? info.reorderPoint;
 
       if (from === reorderPoint) {
         return {
-          error: `${info.name}'s reorder point at ${place.name} is already ${reorderPoint}.`,
+          error: `${info.name}'s reorder point at ${place.name} is already ${formatCount(reorderPoint)}.`,
         };
       }
 
-      return drafted(
-        budget,
-        [
+      return spendOnDrafts(budget, {
+        drafts: [
           {
             branchId: place.id,
             branchName: place.name,
@@ -473,13 +524,13 @@ const draftReorderPoint = (deps: ToolDeps, budget: DraftBudget) =>
             to: reorderPoint,
           },
         ],
-        [],
-        false
-      );
+        skipped: [],
+      });
     },
   });
 
-interface DraftToolSet {
+/** One tool per kind of draft, named as `DRAFT_KINDS` names them. */
+interface DraftToolSet extends Record<DraftToolName, unknown> {
   draftStockRequest: ReturnType<typeof draftStockRequest>;
   draftPurchaseOrders: ReturnType<typeof draftPurchaseOrders>;
   draftReorderPoint: ReturnType<typeof draftReorderPoint>;
@@ -487,34 +538,30 @@ interface DraftToolSet {
 
 export type DraftTools = Partial<DraftToolSet>;
 
-export type DraftToolName = keyof DraftToolSet;
-
 /** Every draft tool's name, for the prompt to say what may be drafted. */
-export const DRAFT_TOOL_NAMES = [
-  "draftStockRequest",
-  "draftPurchaseOrders",
-  "draftReorderPoint",
-] as const satisfies readonly DraftToolName[];
+export const DRAFT_TOOL_NAMES = DRAFT_KIND_ORDER.map(
+  (kind) => DRAFT_KINDS[kind].tool
+);
 
 /**
- * The draft tools this person may use at some branch; the caller offers
- * none when drafting is off. One budget per answer, shared by all three.
+ * The draft tools this person may use at some branch (`draftableKinds`);
+ * the caller offers none when drafting is off. One budget per answer,
+ * shared by all three.
  */
 export const draftTools = (deps: ToolDeps, budget: DraftBudget): DraftTools => {
   const { branches, viewer } = deps.context;
+  const kinds = new Set(draftableKinds(viewer, branches));
   const tools: DraftTools = {};
 
-  const stores = branches.filter((item) => item.kind === "store");
-
-  if (stores.some((item) => canRequestStock(viewer, item.id))) {
+  if (kinds.has("stock_request")) {
     tools.draftStockRequest = draftStockRequest(deps, budget);
   }
 
-  if (branches.some((item) => canDraftPurchaseOrder(viewer, item.id))) {
+  if (kinds.has("purchase_order")) {
     tools.draftPurchaseOrders = draftPurchaseOrders(deps, budget);
   }
 
-  if (branches.some((item) => canSetReorderPoint(viewer, item.id))) {
+  if (kinds.has("reorder_point")) {
     tools.draftReorderPoint = draftReorderPoint(deps, budget);
   }
 

@@ -7,7 +7,11 @@ import type {
   AskScope,
 } from "@/lib/ask/context";
 import type { AskData, ProductInfo } from "@/lib/ask/data";
-import { ASK_MAX_DRAFTS, draftEditHref } from "@/lib/ask/drafts";
+import {
+  ASK_MAX_DRAFT_LINES,
+  ASK_MAX_DRAFTS,
+  draftEditHref,
+} from "@/lib/ask/drafts";
 import type { AskDraft, AskDraftsResult } from "@/lib/ask/drafts";
 import { askTools } from "@/lib/ask/tools";
 import { newDraftBudget } from "@/lib/ask/tools-drafts";
@@ -259,6 +263,29 @@ describe("draftStockRequest", () => {
     ]);
   });
 
+  it(`counts the low products past ${ASK_MAX_DRAFT_LINES} lines as left out`, async () => {
+    const extra = 3;
+
+    const { tools } = draftingFor(manager, {
+      reorderLines: async () =>
+        await Promise.resolve(
+          Array.from({ length: ASK_MAX_DRAFT_LINES + extra }, (_, index) =>
+            low({ name: `Product ${index + 1}`, productId: index + 1 })
+          )
+        ),
+    });
+
+    const result = draftsOf(await tools.draftStockRequest?.run({}));
+
+    const lines = result.drafts.flatMap((draft) =>
+      draft.kind === "stock_request" ? draft.lines : []
+    );
+
+    expect(lines).toHaveLength(ASK_MAX_DRAFT_LINES);
+    expect(result.say).toContain("Say 3 products were left out, and why.");
+    expect(result.say).toContain("3 low products of those didn't fit");
+  });
+
   it("refuses another store for a manager, the warehouse, and every branch at once", async () => {
     const { calls, tools } = draftingFor(manager);
 
@@ -383,6 +410,19 @@ describe("draftReorderPoint", () => {
       await tools.draftReorderPoint?.run({ productId: 1, reorderPoint: 10 })
     ).toEqual({
       error: "Rice 5kg's reorder point at Spintex is already 10.",
+    });
+  });
+
+  it("refuses a discontinued product", async () => {
+    const { tools } = draftingFor(manager, {
+      product: async () =>
+        await Promise.resolve(productInfo({ active: false })),
+    });
+
+    expect(
+      await tools.draftReorderPoint?.run({ productId: 1, reorderPoint: 40 })
+    ).toEqual({
+      error: "Rice 5kg is discontinued, so it has no reorder point to change.",
     });
   });
 });

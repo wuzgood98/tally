@@ -372,8 +372,16 @@ describe("draftSuggestion", () => {
   it("takes the last suggestion only while drafting is on", () => {
     const branches = [spintex];
     const here = { branchId: "SPX", kind: "branch" as const };
-    const on = askPaletteSettings(manager, here, branches, true, true);
-    const off = askPaletteSettings(manager, here, branches, true, false);
+
+    const on = askPaletteSettings(manager, here, branches, {
+      askOn: true,
+      draftsOn: true,
+    });
+
+    const off = askPaletteSettings(manager, here, branches, {
+      askOn: true,
+      draftsOn: false,
+    });
 
     expect(on?.drafting).toBe(true);
     expect(on?.suggestions).toHaveLength(4);
@@ -392,8 +400,12 @@ describe("askPaletteSettings", () => {
     const cashier: Actor = { branchId: "SPX", id: "c", role: "cashier" };
     const spintex = { branchId: "SPX", kind: "branch" as const };
 
-    expect(askPaletteSettings(manager, spintex, branches, false)).toBeNull();
-    expect(askPaletteSettings(cashier, spintex, branches, true)).toBeNull();
+    expect(
+      askPaletteSettings(manager, spintex, branches, { askOn: false })
+    ).toBeNull();
+    expect(
+      askPaletteSettings(cashier, spintex, branches, { askOn: true })
+    ).toBeNull();
   });
 
   it("words the suggestions for the branch on screen", () => {
@@ -402,11 +414,12 @@ describe("askPaletteSettings", () => {
         manager,
         { branchId: "SPX", kind: "branch" },
         branches,
-        true
+        { askOn: true }
       )?.suggestions[0]
     ).toBe("What's running low at Spintex?");
     expect(
-      askPaletteSettings(admin, { kind: "all" }, branches, true)?.suggestions[0]
+      askPaletteSettings(admin, { kind: "all" }, branches, { askOn: true })
+        ?.suggestions[0]
     ).toBe("What's running low across the branches?");
   });
 });

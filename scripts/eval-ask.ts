@@ -13,7 +13,7 @@ import { openrouter } from "@openrouter/ai-sdk-provider";
 import { createAskAgent } from "@/lib/ask/agent";
 import type { AskBranch, AskContext } from "@/lib/ask/context";
 import type { AskData, ProductInfo } from "@/lib/ask/data";
-import { isDraftsResult } from "@/lib/ask/drafts";
+import { toolDraftsSchema } from "@/lib/ask/drafts";
 import type { AskDraft } from "@/lib/ask/drafts";
 import { askModelIds } from "@/lib/ask/settings";
 import type { Actor } from "@/lib/permissions";
@@ -340,9 +340,11 @@ const runCase = async (modelId: string, item: Case): Promise<Outcome> => {
     }
 
     const drafts = result.steps.flatMap((step) =>
-      step.toolResults.flatMap((toolResult) =>
-        isDraftsResult(toolResult.output) ? toolResult.output.drafts : []
-      )
+      step.toolResults.flatMap((toolResult) => {
+        const parsed = toolDraftsSchema.safeParse(toolResult.output);
+
+        return parsed.success ? parsed.data.drafts : [];
+      })
     );
 
     const draftProblem = item.drafts?.(drafts) ?? null;

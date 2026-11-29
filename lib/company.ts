@@ -33,6 +33,13 @@ export interface Stamp {
   readonly by: string;
 }
 
+/** A company-wide opt-in, and who last turned it on and off. */
+export interface OptIn {
+  readonly on: boolean;
+  readonly turnedOn: Stamp | null;
+  readonly turnedOff: Stamp | null;
+}
+
 export interface CompanySettings {
   readonly companyName: string;
   readonly defaultReorderPoint: number;
@@ -40,20 +47,12 @@ export interface CompanySettings {
   readonly receiptFooter: string | null;
   readonly saved: Stamp | null;
   /** The company's opt-in only; the server also needs a key (`lib/ask/settings.ts`). */
-  readonly askTally: {
-    readonly on: boolean;
-    readonly turnedOn: Stamp | null;
-    readonly turnedOff: Stamp | null;
-  };
+  readonly askTally: OptIn;
   /**
    * Whether Ask Tally may draft changes for people to confirm: the opt-in
    * only, which counts only while Ask Tally is on (`isAskTallyDraftsOn`).
    */
-  readonly askTallyDrafts: {
-    readonly on: boolean;
-    readonly turnedOn: Stamp | null;
-    readonly turnedOff: Stamp | null;
-  };
+  readonly askTallyDrafts: OptIn;
 }
 
 /** Line breaks kept (a footer may be two lines), but no blank lines. */
@@ -235,6 +234,19 @@ export const assertCanSwitchAskTally = (actor: Actor): void => {
   }
 };
 
+/** Who may flip one of Ask Tally's switches, then which way: on or off. */
+const askSwitchTo = (actor: Actor, raw: boolean): boolean => {
+  assertCanSwitchAskTally(actor);
+
+  const parsed = askTallyInput.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new StockError("invalid_input", "Choose on or off.");
+  }
+
+  return parsed.data;
+};
+
 /**
  * Head office turns Ask Tally on for the company (the settings page asks for
  * consent first) or off. The row keeps who did each, and when.
@@ -244,15 +256,9 @@ export const setAskTally = async (
   actor: Actor,
   raw: boolean
 ): Promise<void> => {
-  assertCanSwitchAskTally(actor);
+  const on = askSwitchTo(actor, raw);
 
-  const parsed = askTallyInput.safeParse(raw);
-
-  if (!parsed.success) {
-    throw new StockError("invalid_input", "Choose on or off.");
-  }
-
-  const values = parsed.data
+  const values = on
     ? {
         askTallyEnabled: true,
         askTallyEnabledAt: sql`now()`,
@@ -277,15 +283,9 @@ export const setAskTallyDrafts = async (
   actor: Actor,
   raw: boolean
 ): Promise<void> => {
-  assertCanSwitchAskTally(actor);
+  const on = askSwitchTo(actor, raw);
 
-  const parsed = askTallyInput.safeParse(raw);
-
-  if (!parsed.success) {
-    throw new StockError("invalid_input", "Choose on or off.");
-  }
-
-  if (parsed.data) {
+  if (on) {
     const settings = await readCompanySettings(db);
 
     if (!settings.askTally.on) {
@@ -296,7 +296,7 @@ export const setAskTallyDrafts = async (
     }
   }
 
-  const values = parsed.data
+  const values = on
     ? {
         askTallyDraftsEnabled: true,
         askTallyDraftsEnabledAt: sql`now()`,

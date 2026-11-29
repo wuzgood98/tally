@@ -8,7 +8,7 @@ import type { UIMessage } from "ai";
 import { z } from "zod";
 
 import { ALL_WORDS } from "@/lib/ask/context";
-import { askDraftSchema, isDraftsResult } from "@/lib/ask/drafts";
+import { byDraftTool, DRAFT_KINDS, toolDraftsSchema } from "@/lib/ask/drafts";
 import type { AskDraft } from "@/lib/ask/drafts";
 import { branchArgument } from "@/lib/ask/tool-kit";
 import type { AskTools } from "@/lib/ask/tools";
@@ -55,20 +55,12 @@ export const messageDrafts = (message: UIMessage): readonly MessageDraft[] => {
   const found: MessageDraft[] = [];
 
   for (const part of message.parts) {
-    if (
-      part.type === "dynamic-tool" &&
-      part.state === "output-available" &&
-      isDraftsResult(part.output)
-    ) {
-      for (const [index, raw] of part.output.drafts.entries()) {
-        const parsed = askDraftSchema.safeParse(raw);
+    if (part.type === "dynamic-tool" && part.state === "output-available") {
+      const output = toolDraftsSchema.safeParse(part.output);
+      const drafts = output.success ? output.data.drafts : [];
 
-        if (parsed.success) {
-          found.push({
-            draft: parsed.data,
-            key: `${part.toolCallId}-${index}`,
-          });
-        }
+      for (const [index, draft] of drafts.entries()) {
+        found.push({ draft, key: `${part.toolCallId}-${index}` });
       }
     }
   }
@@ -162,10 +154,8 @@ export const linkRecords = (
 /** What each tool is doing, for the status line. Every tool needs one. */
 const TOOL_PHRASES: ReadonlyMap<string, string> = new Map(
   Object.entries({
+    ...byDraftTool((kind) => DRAFT_KINDS[kind].running),
     bestSellers: "Checking the best sellers",
-    draftPurchaseOrders: "Drafting purchase orders",
-    draftReorderPoint: "Drafting a reorder point",
-    draftStockRequest: "Drafting a stock request",
     findProducts: "Looking up products",
     lowStock: "Checking what's low",
     productStock: "Checking stock",

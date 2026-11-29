@@ -5,11 +5,9 @@
  */
 
 import type { AskScope } from "@/lib/ask/context";
+import { draftableKinds, mayDraftAt } from "@/lib/ask/drafts";
 import {
   canAskTally,
-  canDraftPurchaseOrder,
-  canRequestStock,
-  canSetReorderPoint,
   canViewBranchReport,
   canViewEveryBranchReport,
 } from "@/lib/permissions";
@@ -23,18 +21,6 @@ export interface SuggestionPlace {
 }
 
 const MAX_SUGGESTIONS = 4;
-
-/** Whether any draft tool would be offered to this person (`draftTools`). */
-const canDraftSomething = (
-  actor: Actor,
-  branches: readonly SuggestionPlace[]
-): boolean =>
-  branches.some(
-    (item) =>
-      canDraftPurchaseOrder(actor, item.id) ||
-      canSetReorderPoint(actor, item.id) ||
-      (item.kind === "store" && canRequestStock(actor, item.id))
-  );
 
 export const askSuggestions = (
   actor: Actor,
@@ -87,11 +73,11 @@ export const draftSuggestion = (
     return null;
   }
 
-  if (here.kind === "store" && canRequestStock(actor, here.id)) {
+  if (mayDraftAt("stock_request", actor, here)) {
     return `Request what's low at ${here.name} from the warehouse`;
   }
 
-  return canDraftPurchaseOrder(actor, here.id)
+  return mayDraftAt("purchase_order", actor, here)
     ? `Draft orders for what's low at ${here.name}`
     : null;
 };
@@ -102,6 +88,14 @@ export interface AskPaletteSettings {
   readonly drafting: boolean;
 }
 
+/** Where the company's switches stand for this request. */
+export interface AskSwitches {
+  /** From `askTallyOn()`: the server's key and the company's opt-in. */
+  readonly askOn: boolean;
+  /** From `askTallyDraftsOn()`: whether Ask Tally may draft changes. */
+  readonly draftsOn?: boolean;
+}
+
 /**
  * What the palette needs for Ask Tally: its suggestions and whether it may
  * draft, or null when Ask Tally is off or isn't for this person.
@@ -110,12 +104,9 @@ export const askPaletteSettings = (
   actor: Actor,
   scope: AskScope,
   branches: readonly SuggestionPlace[],
-  /** From `askTallyOn()`: the server's key and the company's opt-in. */
-  on: boolean,
-  /** From `askTallyDraftsOn()`: whether Ask Tally may draft changes. */
-  draftsOn = false
+  { askOn, draftsOn = false }: AskSwitches
 ): AskPaletteSettings | null => {
-  if (!on || !canAskTally(actor)) {
+  if (!askOn || !canAskTally(actor)) {
     return null;
   }
 
@@ -124,7 +115,7 @@ export const askPaletteSettings = (
       ? branches.find((item) => item.id === scope.branchId)
       : undefined;
 
-  const drafting = draftsOn && canDraftSomething(actor, branches);
+  const drafting = draftsOn && draftableKinds(actor, branches).length > 0;
   const questions = askSuggestions(actor, here ?? null);
   const draft = drafting ? draftSuggestion(actor, here ?? null) : null;
 

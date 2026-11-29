@@ -301,7 +301,7 @@
  */
 @utility draft-in {
   transition:
-    opacity 200ms ease,
+    opacity 200ms var(--ease-out-quick),
     translate 220ms var(--ease-out-quick);
 
   @starting-style {

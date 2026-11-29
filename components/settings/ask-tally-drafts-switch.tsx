@@ -2,14 +2,16 @@
 
 import { toast } from "@ui-sdk/react/toast";
 import { FilePen } from "lucide-react";
-import { useOptimistic, useState, useTransition } from "react";
 
 import { switchAskTallyDrafts } from "@/app/(app)/settings/actions";
+import {
+  ConsentSwitchRow,
+  GoodToKnow,
+  useConsentSwitch,
+} from "@/components/settings/consent-switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Frame, FramePanel } from "@/components/ui/frame";
-import { Switch } from "@/components/ui/switch";
 import { ASK_MAX_DRAFTS } from "@/lib/ask/drafts";
-import { cn } from "@/lib/utils";
 
 interface AskTallyDraftsSwitchProps {
   /** Ask Tally itself is on and can run: drafting needs it. */
@@ -68,88 +70,36 @@ export const AskTallyDraftsSwitch = ({
   optedIn,
   turnedOn,
 }: AskTallyDraftsSwitchProps) => {
-  const [shown, setShown] = useOptimistic(optedIn);
-  const [pending, startTransition] = useTransition();
-  const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const turnOff = () => {
-    setError(null);
-    startTransition(async () => {
-      setShown(false);
-      const result = await switchAskTallyDrafts(false);
-      setError(result.error);
-
-      if (result.error === null) {
-        toast.success("Drafting turned off", {
-          description: "Ask Tally only answers questions now.",
-        });
-      }
+  const { consent, error, onCheckedChange, pending, setConsent, shown } =
+    useConsentSwitch({
+      flip: switchAskTallyDrafts,
+      offToast: {
+        description: "Ask Tally only answers questions now.",
+        title: "Drafting turned off",
+      },
+      optedIn,
     });
-  };
-
-  const lit = shown && askOn;
 
   return (
     <Frame className="mt-4">
       <FramePanel>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid size-10 place-items-center rounded-lg transition-colors duration-150",
-              lit ? "bg-brand-soft text-brand" : "bg-surface-2 text-ink-3"
-            )}
-          >
-            <FilePen className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <p
-              className="flex items-center gap-2 font-medium"
-              id="ask-drafts-switch-label"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-2 shrink-0 rounded-full transition duration-150",
-                  lit ? "bg-good ring-good/20 ring-3" : "bg-ink-3"
-                )}
-              />
-              Let Ask Tally draft changes
-            </p>
-            <p className="text-ink-3 text-xs" id="ask-drafts-switch-hint">
-              For managers and head office, where they may make the change. They
-              confirm each one.
-            </p>
-          </div>
-          <Switch
-            aria-describedby="ask-drafts-switch-hint"
-            aria-labelledby="ask-drafts-switch-label"
-            checked={shown}
-            // Off stays possible while Ask Tally is off, so nobody is stuck
-            // with an opt-in they can't take back.
-            disabled={pending || (!askOn && !shown)}
-            onCheckedChange={(next) => {
-              if (next) {
-                setError(null);
-                setConsent(true);
-              } else {
-                turnOff();
-              }
-            }}
-            size="lg"
-          />
-          <div className="col-start-2 col-end-4">
-            <p aria-live="polite" className="text-ink-3 text-xs">
+        <ConsentSwitchRow
+          checked={shown}
+          // Off stays possible while Ask Tally is off, so nobody is stuck
+          // with an opt-in they can't take back.
+          disabled={pending || (!askOn && !shown)}
+          error={error}
+          hint="For managers and head office, where they may make the change. They confirm each one."
+          icon={<FilePen className="size-5" />}
+          label="Let Ask Tally draft changes"
+          lit={shown && askOn}
+          onCheckedChange={onCheckedChange}
+          status={
+            <p className="text-ink-3 text-xs">
               {statusLine({ askOn, optedIn: shown, turnedOn })}
             </p>
-            {error === null ? null : (
-              <p className="text-danger mt-1 text-xs" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-        </div>
+          }
+        />
       </FramePanel>
 
       <ConfirmDialog
@@ -171,22 +121,7 @@ export const AskTallyDraftsSwitch = ({
         pendingLabel="Turning on…"
         title="Let Ask Tally draft changes?"
       >
-        <div className="mt-4">
-          <p className="text-ink-3 mb-1.5 text-xs font-medium">Good to know</p>
-          <ul className="border-line border-t border-dashed">
-            {GOOD_TO_KNOW.map((item) => (
-              <li
-                className="border-line text-ink-2 grid grid-cols-[4rem_1fr] gap-2.5 border-b border-dashed py-1.75 text-sm last:border-0 last:pb-0"
-                key={item.figure}
-              >
-                <b className="figures text-ink text-xs leading-5 font-medium">
-                  {item.figure}
-                </b>
-                <span>{item.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <GoodToKnow items={GOOD_TO_KNOW} wideFigures />
       </ConfirmDialog>
     </Frame>
   );

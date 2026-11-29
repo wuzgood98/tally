@@ -11,6 +11,7 @@ import type { PaletteGroup } from "@/lib/palette";
 import { askRowLabel } from "@/lib/palette-ask";
 
 import { CommandPalette, PaletteFieldTrigger } from "./command-palette";
+import type { AskSettings } from "./command-palette";
 
 const GROUPS: PaletteGroup[] = [
   {
@@ -31,9 +32,7 @@ const SUGGESTIONS = ["What's running low at Spintex?", "What sold best?"];
 
 const confirmAskDraft = vi.fn<ConfirmDraft>();
 
-const renderPalette = (
-  ask: { suggestions: readonly string[]; drafting: boolean } | null
-) =>
+const renderPalette = (ask: AskSettings | null) =>
   render(
     <CommandPalette
       ask={ask}
@@ -375,5 +374,36 @@ describe("Ask Tally in the palette", () => {
         "Discarded the draft stock request. Nothing was changed."
       )
     ).toBeTruthy();
+  });
+
+  it("reopens the card when Confirm gets no answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => await Promise.resolve(streamOf(DRAFTED)))
+    );
+    confirmAskDraft.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderPalette({ drafting: true, suggestions: SUGGESTIONS });
+    const user = await open();
+
+    await user.type(await screen.findByRole("combobox"), "request rice");
+    await user.click(
+      screen.getByRole("option", { name: "Ask Tally: “request rice”" })
+    );
+
+    const card = await screen.findByRole("region", {
+      name: "Draft stock request",
+    });
+
+    await user.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    const alert = await within(card).findByRole("alert");
+
+    expect(alert.textContent).toContain("Tally didn't answer");
+    expect(
+      within(card)
+        .getByRole("button", { name: "Discard" })
+        .hasAttribute("disabled")
+    ).toBe(false);
+    expect(within(card).getByRole("button", { name: "Confirm" })).toBeTruthy();
   });
 });

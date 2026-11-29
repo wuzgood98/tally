@@ -141,7 +141,7 @@ const AppLayout = async ({ children }: LayoutProps<"/">) => {
       branches.flatMap((item) => (item.kind === "store" ? [item.id] : []))
     ).length > 0;
 
-  const ask = askPaletteSettings(viewer, scope, branches, askOn, draftsOn);
+  const ask = askPaletteSettings(viewer, scope, branches, { askOn, draftsOn });
 
   const today = (
     <>

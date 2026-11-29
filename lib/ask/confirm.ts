@@ -18,6 +18,7 @@ import type {
 import { setStockSettings } from "@/lib/catalogue";
 import type { Db } from "@/lib/db/client";
 import { stockLevel } from "@/lib/db/schema";
+import { formatCount } from "@/lib/format";
 import { canAskTally } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions";
 import { StockError } from "@/lib/stock/errors";
@@ -98,7 +99,7 @@ const carryOut = async (
 
       return {
         href: `/products/${draft.productId}`,
-        label: `${draft.productName} at ${draft.branchName}: ${draft.to}`,
+        label: `${draft.productName} at ${draft.branchName}: ${formatCount(draft.to)}`,
         ok: true,
       };
     }

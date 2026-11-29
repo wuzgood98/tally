@@ -23,12 +23,12 @@ export type AskTools = BaseTools &
   DraftTools;
 
 /**
- * `drafts` is this answer's budget of drafts, or null when Ask Tally may
- * not draft changes: then the draft tools aren't offered at all.
+ * `draftBudget` is how many drafts this answer may make, or null when Ask
+ * Tally may not draft changes: then the draft tools aren't offered at all.
  */
 export const askTools = (
   deps: ToolDeps,
-  drafts: DraftBudget | null = null
+  draftBudget: DraftBudget | null = null
 ): AskTools | null => {
   const { viewer } = deps.context;
 
@@ -48,8 +48,8 @@ export const askTools = (
     Object.assign(tools, reportTools(deps));
   }
 
-  if (drafts !== null) {
-    Object.assign(tools, draftTools(deps, drafts));
+  if (draftBudget !== null) {
+    Object.assign(tools, draftTools(deps, draftBudget));
   }
 
   return tools;
