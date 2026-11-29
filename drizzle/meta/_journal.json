@@ -64,6 +64,13 @@
       "when": 1794842757483,
       "tag": "0008_sale_expected_total",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795955289723,
+      "tag": "0009_ask_tally_drafts",
+      "breakpoints": true
     }
   ]
 }

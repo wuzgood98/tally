@@ -348,3 +348,29 @@ describe("purchase order invariants", () => {
     expect(await purchaseOrderMismatches(world.db)).toEqual([]);
   });
 });
+
+const orderSourceOf = async (id: number) => {
+  const [row] = await world.db
+    .select({ source: purchaseOrder.source })
+    .from(purchaseOrder)
+    .where(eq(purchaseOrder.id, id));
+
+  return row?.source;
+};
+
+describe("where an order came from", () => {
+  it("is the form unless the server says Ask Tally", async () => {
+    const lines = [{ productId: world.products.rice, quantity: 2 }];
+    const fromForm = await draft(lines);
+
+    const fromAsk = await draftPurchaseOrder(
+      world.db,
+      world.spintexManager,
+      { branchId: SPINTEX, lines, supplierId: world.supplierId },
+      { source: "ask" }
+    );
+
+    expect(await orderSourceOf(fromForm.id)).toBe("form");
+    expect(await orderSourceOf(fromAsk.id)).toBe("ask");
+  });
+});
