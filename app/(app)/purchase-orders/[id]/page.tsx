@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { ViaAskTally } from "@/components/ask/via-ask-tally";
 import {
   ApproveOrderButton,
   ReasonOrderAction,
@@ -204,6 +205,7 @@ const PurchaseOrderPage = async ({
             <span className="text-ink-2 block text-xs font-normal">
               {order.createdBy ?? "—"}
             </span>
+            {order.source === "ask" ? <ViaAskTally /> : null}
           </Fact>
           <Fact label="Approved">
             <When at={order.approvedAt} />

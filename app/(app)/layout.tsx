@@ -42,7 +42,7 @@ import { SidebarAccount } from "@/components/shell/sidebar-account";
 import { SignOutButton, SignOutGuard } from "@/components/shell/sign-out-guard";
 import { Toaster } from "@/components/ui/toaster";
 import { askPaletteSettings } from "@/lib/ask/suggestions";
-import { askTallyOn } from "@/lib/ask/switch";
+import { askTallyDraftsOn, askTallyOn } from "@/lib/ask/switch";
 import { FLASH_COOKIE, parseFlash } from "@/lib/flash";
 import { notificationDays } from "@/lib/notifications/describe";
 import type { NotificationFeed } from "@/lib/notifications/poll";
@@ -93,13 +93,15 @@ const loadFeed = async (
 const AppLayout = async ({ children }: LayoutProps<"/">) => {
   const viewer = await requireViewer();
 
-  const [branches, scope, jar, companyName, askOn] = await Promise.all([
-    listBranches(),
-    getScope(viewer),
-    cookies(),
-    getCompanyName(),
-    askTallyOn(),
-  ]);
+  const [branches, scope, jar, companyName, askOn, draftsOn] =
+    await Promise.all([
+      listBranches(),
+      getScope(viewer),
+      cookies(),
+      getCompanyName(),
+      askTallyOn(),
+      askTallyDraftsOn(),
+    ]);
 
   // Warehouses this person sends from: their open requests are a to-do list.
   const fulfilFrom = branches.flatMap((item) =>
@@ -139,7 +141,7 @@ const AppLayout = async ({ children }: LayoutProps<"/">) => {
       branches.flatMap((item) => (item.kind === "store" ? [item.id] : []))
     ).length > 0;
 
-  const ask = askPaletteSettings(viewer, scope, branches, askOn);
+  const ask = askPaletteSettings(viewer, scope, branches, askOn, draftsOn);
 
   const today = (
     <>

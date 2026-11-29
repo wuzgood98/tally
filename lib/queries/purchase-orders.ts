@@ -99,6 +99,7 @@ export const getPurchaseOrder = async (id: number) => {
       id: purchaseOrder.id,
       note: purchaseOrder.note,
       number: purchaseOrder.number,
+      source: purchaseOrder.source,
       status: purchaseOrder.status,
       supplierContact: supplier.contactName,
       supplierCountry: supplier.country,

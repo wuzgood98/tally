@@ -52,6 +52,7 @@ import type { ReactNode } from "react";
 import { shellIconButton } from "@/components/shell/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { ListScrollArea } from "@/components/ui/list-scroll-area";
+import type { ConfirmDraft } from "@/lib/ask/drafts";
 import { ACCOUNT_GROUP } from "@/lib/palette";
 import type {
   PaletteCommand,
@@ -302,9 +303,13 @@ const AskRow = ({ query }: { readonly query: string }) => (
   </CommandGroup>
 );
 
-/** Ask Tally for this person: the questions an empty Ask offers. */
+/**
+ * Ask Tally for this person: the questions an empty Ask offers, and whether
+ * it may draft changes (`askPaletteSettings`).
+ */
 export interface AskSettings {
   readonly suggestions: readonly string[];
+  readonly drafting: boolean;
 }
 
 const placeholderFor = (subPage: string | undefined): string => {
@@ -335,7 +340,15 @@ export interface CommandPaletteProps {
   readonly sidebar?: SidebarState;
   /** Ask Tally, when it's on and this person may use it. */
   readonly ask?: AskSettings | null;
+  /** Confirm on an Ask Tally draft (`confirmAskDraft`). */
+  readonly onConfirmDraft?: ConfirmDraft;
 }
+
+const refuseDrafts: ConfirmDraft = async () =>
+  await Promise.resolve({
+    error: "Ask Tally can't make changes here.",
+    ok: false,
+  });
 
 interface PaletteListProps {
   readonly groups: readonly PaletteGroup[];
@@ -524,6 +537,7 @@ export const CommandPalette = ({
   onSetTheme,
   sidebar,
   ask = null,
+  onConfirmDraft = refuseDrafts,
 }: CommandPaletteProps) => {
   // One controller for the life of the app; the triggers share it.
   const palette = useMemo(() => createPaletteController(), []);
@@ -774,6 +788,8 @@ export const CommandPalette = ({
             </Command>
           ) : (
             <AskPanel
+              drafting={ask.drafting}
+              onConfirmDraft={onConfirmDraft}
               initialQuestion={asking}
               onBack={() => {
                 setAsking(null);

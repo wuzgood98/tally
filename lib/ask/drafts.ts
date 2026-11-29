@@ -105,6 +105,9 @@ export type AskDraftOutcome =
 const linesParam = (lines: readonly AskDraftLine[]): string =>
   lines.map((line) => `${line.productId}:${line.quantity}`).join(",");
 
+/** Confirm on a card: the server action, or a stand-in in tests. */
+export type ConfirmDraft = (draft: AskDraft) => Promise<AskDraftOutcome>;
+
 /** "Edit in form": the form the draft stands for, filled in from it. */
 export const draftEditHref = (draft: AskDraft): string => {
   switch (draft.kind) {

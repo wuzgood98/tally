@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { confirmAskDraft } from "@/app/(app)/ask-actions";
 import { findPaletteResults } from "@/app/(app)/palette-action";
 import { setScope } from "@/app/(app)/scope-action";
 import { CommandPalette } from "@/components/shell/command-palette";
@@ -47,6 +48,7 @@ export const CommandPaletteProvider = ({
       ask={ask}
       branches={branches}
       groups={groups}
+      onConfirmDraft={confirmAskDraft}
       onNavigate={(href) => {
         router.push(href);
       }}

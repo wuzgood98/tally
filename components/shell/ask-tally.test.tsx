@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import type { ConfirmDraft } from "@/lib/ask/drafts";
 import { ASK_QUESTION_MAX_LENGTH } from "@/lib/ask/settings";
 import type { PaletteGroup } from "@/lib/palette";
 import { askRowLabel } from "@/lib/palette-ask";
@@ -28,10 +29,15 @@ const GROUPS: PaletteGroup[] = [
 
 const SUGGESTIONS = ["What's running low at Spintex?", "What sold best?"];
 
-const renderPalette = (ask: { suggestions: readonly string[] } | null) =>
+const confirmAskDraft = vi.fn<ConfirmDraft>();
+
+const renderPalette = (
+  ask: { suggestions: readonly string[]; drafting: boolean } | null
+) =>
   render(
     <CommandPalette
       ask={ask}
+      onConfirmDraft={confirmAskDraft}
       branches={[]}
       groups={GROUPS}
       onNavigate={() => {
@@ -101,6 +107,43 @@ const ANSWER = [
   { type: "finish" },
 ];
 
+const REQUEST_DRAFT = {
+  branchId: "SPX",
+  branchName: "Spintex",
+  kind: "stock_request",
+  lines: [{ name: "Rice 5kg", productId: 7, quantity: 15, sku: "RICE-5" }],
+  warehouseName: "Tema Distribution Centre",
+};
+
+const DRAFTED = [
+  { type: "start" },
+  { type: "start-step" },
+  {
+    dynamic: true,
+    input: {},
+    toolCallId: "call-1",
+    toolName: "draftStockRequest",
+    type: "tool-input-available",
+  },
+  {
+    dynamic: true,
+    output: { drafts: [REQUEST_DRAFT], say: "", skipped: [] },
+    toolCallId: "call-1",
+    type: "tool-output-available",
+  },
+  { type: "finish-step" },
+  { type: "start-step" },
+  { id: "t1", type: "text-start" },
+  {
+    delta: "I've drafted a request for Spintex. Press Confirm to send it.",
+    id: "t1",
+    type: "text-delta",
+  },
+  { id: "t1", type: "text-end" },
+  { type: "finish-step" },
+  { type: "finish" },
+];
+
 const open = async () => {
   const user = userEvent.setup();
   await user.keyboard("{Control>}k{/Control}");
@@ -110,11 +153,12 @@ const open = async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  confirmAskDraft.mockReset();
 });
 
 describe("Ask Tally in the palette", () => {
   it("opens from ? in an empty palette, with suggested questions", async () => {
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
 
     await user.type(await screen.findByRole("combobox"), "?");
@@ -132,7 +176,7 @@ describe("Ask Tally in the palette", () => {
     );
 
     vi.stubGlobal("fetch", fetchMock);
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
 
     await user.type(await screen.findByRole("combobox"), "what is low");
@@ -175,7 +219,7 @@ describe("Ask Tally in the palette", () => {
           )
       )
     );
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
 
     await user.type(await screen.findByRole("combobox"), "?");
@@ -199,7 +243,7 @@ describe("Ask Tally in the palette", () => {
       "fetch",
       vi.fn(async () => await Promise.resolve(streamOf(blank)))
     );
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
 
     await user.type(await screen.findByRole("combobox"), "?");
@@ -215,7 +259,7 @@ describe("Ask Tally in the palette", () => {
     const fetchMock = vi.fn();
 
     vi.stubGlobal("fetch", fetchMock);
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
     const long = "x".repeat(ASK_QUESTION_MAX_LENGTH + 20);
 
@@ -232,7 +276,7 @@ describe("Ask Tally in the palette", () => {
   });
 
   it("goes back to the commands with Backspace before anything is asked", async () => {
-    renderPalette({ suggestions: SUGGESTIONS });
+    renderPalette({ drafting: false, suggestions: SUGGESTIONS });
     const user = await open();
 
     await user.type(await screen.findByRole("combobox"), "?");
@@ -250,5 +294,86 @@ describe("Ask Tally in the palette", () => {
 
     expect(screen.queryByRole("option", { name: /Ask Tally/u })).toBeNull();
     expect(await screen.findByText("Nothing matches “zzz”.")).toBeTruthy();
+  });
+
+  it("shows a draft as a card, and confirms it only when pressed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => await Promise.resolve(streamOf(DRAFTED)))
+    );
+    confirmAskDraft.mockResolvedValue({
+      href: "/requests/12",
+      label: "REQ-SPX-000012",
+      ok: true,
+    });
+    renderPalette({ drafting: true, suggestions: SUGGESTIONS });
+    const user = await open();
+
+    await user.type(await screen.findByRole("combobox"), "request what's low");
+    await user.click(
+      screen.getByRole("option", {
+        name: "Ask Tally: “request what's low”",
+      })
+    );
+
+    const card = await screen.findByRole("region", {
+      name: "Draft stock request",
+    });
+
+    expect(within(card).getByText("Rice 5kg")).toBeTruthy();
+    expect(
+      within(card)
+        .getByRole("link", { name: "Edit in form" })
+        .getAttribute("href")
+    ).toBe("/requests/new?branch=SPX&lines=7%3A15");
+    expect(confirmAskDraft).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/nothing changes until you press Confirm/u)
+    ).toBeTruthy();
+
+    await user.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    const done = await screen.findByRole("link", { name: "REQ-SPX-000012" });
+
+    expect(done.getAttribute("href")).toBe("/requests/12");
+    expect(confirmAskDraft).toHaveBeenCalledWith(REQUEST_DRAFT);
+  });
+
+  it("keeps the card open with the reason when Confirm is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => await Promise.resolve(streamOf(DRAFTED)))
+    );
+    confirmAskDraft.mockResolvedValue({
+      error: "Rice 5kg is discontinued and can't be requested.",
+      ok: false,
+    });
+    renderPalette({ drafting: true, suggestions: SUGGESTIONS });
+    const user = await open();
+
+    await user.type(await screen.findByRole("combobox"), "request rice");
+    await user.click(
+      screen.getByRole("option", { name: "Ask Tally: “request rice”" })
+    );
+
+    const card = await screen.findByRole("region", {
+      name: "Draft stock request",
+    });
+
+    await user.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    const alert = await within(card).findByRole("alert");
+
+    expect(alert.textContent).toBe(
+      "Rice 5kg is discontinued and can't be requested."
+    );
+
+    await user.click(within(card).getByRole("button", { name: "Discard" }));
+
+    expect(
+      screen.getByText(
+        "Discarded the draft stock request. Nothing was changed."
+      )
+    ).toBeTruthy();
   });
 });

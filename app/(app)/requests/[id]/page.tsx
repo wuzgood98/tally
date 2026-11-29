@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ViaAskTally } from "@/components/ask/via-ask-tally";
 import {
   CancelRequestForm,
   FulfilRequestForm,
@@ -147,6 +148,12 @@ const RequestPage = async ({ params }: PageProps<"/requests/[id]">) => {
             <time dateTime={isoString(request.createdAt)}>
               {formatDateTime(request.createdAt)}
             </time>
+            {request.source === "ask" ? (
+              <>
+                {" · "}
+                <ViaAskTally />
+              </>
+            ) : null}
           </p>
           <Outcome request={request} />
           {request.note === null ? null : (

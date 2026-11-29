@@ -7,6 +7,9 @@
 import type { AskScope } from "@/lib/ask/context";
 import {
   canAskTally,
+  canDraftPurchaseOrder,
+  canRequestStock,
+  canSetReorderPoint,
   canViewBranchReport,
   canViewEveryBranchReport,
 } from "@/lib/permissions";
@@ -20,6 +23,18 @@ export interface SuggestionPlace {
 }
 
 const MAX_SUGGESTIONS = 4;
+
+/** Whether any draft tool would be offered to this person (`draftTools`). */
+const canDraftSomething = (
+  actor: Actor,
+  branches: readonly SuggestionPlace[]
+): boolean =>
+  branches.some(
+    (item) =>
+      canDraftPurchaseOrder(actor, item.id) ||
+      canSetReorderPoint(actor, item.id) ||
+      (item.kind === "store" && canRequestStock(actor, item.id))
+  );
 
 export const askSuggestions = (
   actor: Actor,
@@ -59,17 +74,25 @@ export const askSuggestions = (
   return [...questions, last].slice(0, MAX_SUGGESTIONS);
 };
 
+export interface AskPaletteSettings {
+  readonly suggestions: readonly string[];
+  /** Ask Tally may draft changes for this person to confirm. */
+  readonly drafting: boolean;
+}
+
 /**
- * What the palette needs for Ask Tally: its suggestions, or null when Ask
- * Tally is off or isn't for this person.
+ * What the palette needs for Ask Tally: its suggestions and whether it may
+ * draft, or null when Ask Tally is off or isn't for this person.
  */
 export const askPaletteSettings = (
   actor: Actor,
   scope: AskScope,
   branches: readonly SuggestionPlace[],
   /** From `askTallyOn()`: the server's key and the company's opt-in. */
-  on: boolean
-): { readonly suggestions: readonly string[] } | null => {
+  on: boolean,
+  /** From `askTallyDraftsOn()`: whether Ask Tally may draft changes. */
+  draftsOn = false
+): AskPaletteSettings | null => {
   if (!on || !canAskTally(actor)) {
     return null;
   }
@@ -79,5 +102,8 @@ export const askPaletteSettings = (
       ? branches.find((item) => item.id === scope.branchId)
       : undefined;
 
-  return { suggestions: askSuggestions(actor, here ?? null) };
+  return {
+    drafting: draftsOn && canDraftSomething(actor, branches),
+    suggestions: askSuggestions(actor, here ?? null),
+  };
 };

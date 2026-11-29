@@ -13,13 +13,16 @@ import {
   askFailure,
   isEmptyAnswer,
   linkRecords,
+  messageDrafts,
   messageText,
   toolLinks,
 } from "@/lib/ask/conversation";
 import type { AskFailure } from "@/lib/ask/conversation";
+import type { ConfirmDraft } from "@/lib/ask/drafts";
 import { ASK_QUESTION_MAX_LENGTH } from "@/lib/ask/settings";
 
 import { AskAnswer } from "./ask-answer";
+import { AskDraftCard } from "./ask-draft-card";
 import { AskStatus } from "./ask-status";
 
 const TRANSPORT = new DefaultChatTransport({ api: "/api/ask" });
@@ -28,6 +31,10 @@ export interface AskPanelProps {
   /** What was typed before choosing Ask Tally; asked at once if not empty. */
   readonly initialQuestion: string;
   readonly suggestions: readonly string[];
+  /** Ask Tally may draft changes for this person to confirm. */
+  readonly drafting: boolean;
+  /** Confirm on a draft's card. */
+  readonly onConfirmDraft: ConfirmDraft;
   /** Back to the palette's commands. */
   readonly onBack: () => void;
   /** A link in an answer was followed: close the palette. */
@@ -70,7 +77,9 @@ const Suggestions = ({
  * conversation below. It lives while the palette is open; nothing is kept.
  */
 export const AskPanel = ({
+  drafting,
   initialQuestion,
+  onConfirmDraft,
   onBack,
   onFollowLink,
   suggestions,
@@ -214,15 +223,22 @@ export const AskPanel = ({
                     {messageText(message)}
                   </p>
                 ) : (
-                  <div
-                    className="text-ink-2 text-sm leading-relaxed"
-                    key={message.id}
-                  >
-                    <AskAnswer
-                      hrefs={hrefs}
-                      onFollow={onFollowLink}
-                      text={linkRecords(messageText(message), links.labels)}
-                    />
+                  <div className="flex flex-col gap-3" key={message.id}>
+                    <div className="text-ink-2 text-sm leading-relaxed">
+                      <AskAnswer
+                        hrefs={hrefs}
+                        onFollow={onFollowLink}
+                        text={linkRecords(messageText(message), links.labels)}
+                      />
+                    </div>
+                    {messageDrafts(message).map((item) => (
+                      <AskDraftCard
+                        draft={item.draft}
+                        key={item.key}
+                        onConfirm={onConfirmDraft}
+                        onFollow={onFollowLink}
+                      />
+                    ))}
                   </div>
                 )
               )}
@@ -250,7 +266,10 @@ export const AskPanel = ({
       </div>
       <p className="border-line text-ink-3 border-t px-4 py-2.5 text-xs">
         Answers come from Tally&rsquo;s own figures, for the branches you can
-        see. Ask Tally can&rsquo;t change anything.
+        see.{" "}
+        {drafting
+          ? "Ask Tally can draft a change; nothing changes until you press Confirm."
+          : "Ask Tally can’t change anything."}
       </p>
     </div>
   );

@@ -253,7 +253,7 @@ describe("CommandPalette", () => {
 
   it("highlights Ask Tally first when it's on, every time it opens", async () => {
     const user = userEvent.setup();
-    renderPalette({ suggestions: [] });
+    renderPalette({ drafting: false, suggestions: [] });
 
     await user.keyboard("{Control>}k{/Control}");
     await screen.findByRole("combobox");
@@ -445,7 +445,7 @@ describe("CommandPalette", () => {
 
   it("highlights the top product over Ask Tally, so Ctrl+C copies it", async () => {
     const user = userEvent.setup();
-    renderPalette({ suggestions: [] });
+    renderPalette({ drafting: false, suggestions: [] });
 
     await user.keyboard("{Control>}k{/Control}");
     await user.type(await screen.findByRole("combobox"), "rice");
@@ -530,7 +530,7 @@ describe("CommandPalette", () => {
 
   it("still offers and highlights Ask Tally when a search finds nothing", async () => {
     const user = userEvent.setup();
-    renderPalette({ suggestions: [] });
+    renderPalette({ drafting: false, suggestions: [] });
 
     await user.keyboard("{Control>}k{/Control}");
     await user.type(await screen.findByRole("combobox"), "zzzz");
@@ -558,7 +558,7 @@ describe("CommandPalette", () => {
       return { documents: [], products: matchingProducts(text) };
     });
 
-    renderPalette({ suggestions: [] }, slowKettle);
+    renderPalette({ drafting: false, suggestions: [] }, slowKettle);
     await user.keyboard("{Control>}k{/Control}");
 
     const field = await screen.findByRole("combobox");

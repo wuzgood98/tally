@@ -8,6 +8,7 @@ import {
   askStatusLine,
   isEmptyAnswer,
   linkRecords,
+  messageDrafts,
   toolLinks,
 } from "@/lib/ask/conversation";
 import { askPaletteSettings, askSuggestions } from "@/lib/ask/suggestions";
@@ -296,6 +297,45 @@ describe("askSuggestions", () => {
     expect(askSuggestions(admin, null)).toContain(
       "Which branch lost the most to shrinkage this month?"
     );
+  });
+});
+
+const drafted = (
+  drafts: readonly Readonly<Record<string, string | number>>[]
+): UIMessage["parts"][number] => ({
+  input: {},
+  output: { drafts, say: "", skipped: [] },
+  state: "output-available",
+  toolCallId: "call-9",
+  toolName: "draftReorderPoint",
+  type: "dynamic-tool",
+});
+
+describe("messageDrafts", () => {
+  const draft = {
+    branchId: "SPX",
+    branchName: "Spintex",
+    from: 10,
+    kind: "reorder_point",
+    productId: 7,
+    productName: "Rice 5kg",
+    sku: "RICE-5",
+    to: 20,
+  };
+
+  it("shows each draft a tool returned, keyed by its call", () => {
+    expect(messageDrafts(assistant([drafted([draft])]))).toEqual([
+      { draft, key: "call-9-0" },
+    ]);
+  });
+
+  it("drops a draft Confirm wouldn't accept, and other tools' output", () => {
+    const message = assistant([
+      drafted([{ ...draft, to: -1 }]),
+      toolPart("lowStock", "output-available", {}, { lines: [] }),
+    ]);
+
+    expect(messageDrafts(message)).toEqual([]);
   });
 });
 
