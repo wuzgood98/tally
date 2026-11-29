@@ -135,6 +135,7 @@ const lowStock = ({ context, data }: ToolDeps) =>
             onHand: shelf(line.onHand),
             onOrder: line.onOrder,
             onTheWay: line.inTransit,
+            productId: line.productId,
             reorderPoint: line.reorderPoint,
             requested: line.requested,
             sku: line.sku,

@@ -78,20 +78,22 @@ Stock control for a multi-branch retailer at the scale of Ghana's big general-me
 | Approve purchase orders | ✓ | — | — | — |
 | Reports | every branch | own branch | — | — |
 | Ask Tally | ✓ | ✓ | ✓ (no reports) | — |
+| Ask Tally drafts (when on) | ✓ | ✓ (own branch) | — | — |
 | Catalogue, staff, till keys, company settings | ✓ | — | — | — |
 
 Anything that could hide a loss needs a manager. A cashier sees the till, their store's sales and the products, and nothing else: no costs, suppliers or other branches' paperwork.
 
 ## Ask Tally
 
-A read-only assistant in the command palette (Ctrl+K, then **Ask Tally** or `?`). Ask it in plain words ("What's running low at Kumasi?", "Which transfers are still on the road?", "How much stock did we lose this month?") and it answers from Tally's own figures, with links to the products and documents it mentions.
+An assistant in the command palette (Ctrl+K, then **Ask Tally** or `?`). Ask it in plain words ("What's running low at Kumasi?", "Which transfers are still on the road?", "How much stock did we lose this month?") and it answers from Tally's own figures, with links to the products and documents it mentions. If head office allows it, it can also **draft** a change for you to confirm ("Request what's low here from the warehouse").
 
-- **It never changes anything**, and it never writes SQL: the model calls tools that wrap Tally's existing queries (`lib/ask/`).
+- **It never changes anything itself**, and it never writes SQL: the model calls tools that wrap Tally's existing queries (`lib/ask/`).
+- **Drafts, and you confirm.** With drafting on, it can draft stock requests, purchase orders (one per usual supplier, still approved by head office) and reorder points, at most 3 per answer, for people allowed to make that change. Each shows as a card with **Confirm**, **Edit in form** and **Discard**. Confirm is a plain server action outside the model: it re-checks the draft and runs the same code as the form, so it can do nothing the form couldn't. Quantities come from the reorder suggestion unless you said a number. Requests and orders made this way say "via Ask Tally" beside their author. Anything else (sending or receiving transfers, adjustments, approvals, sales) it refuses and points you to the page.
 - **It sees what you see.** The tools take your role and branch from your session, never from the model. Cashiers don't get it; the report questions (sellers, shrinkage, stock value) are for head office and managers, and a manager asking about another branch's report is told no.
 - **The tools do the sums.** Money comes formatted and totals added up, so the model only quotes them; answers link only to records a tool returned.
 - **Limits:** 20 questions per person per hour, at most 5 tool calls and a short answer each; the conversation is gone when the palette closes.
 
-It runs on [OpenRouter](https://openrouter.ai)'s free models. It needs **two things**: a key on the server, and head office switching it on for the company on the settings page (Settings → Ask Tally), after a consent screen that spells out what leaves the server. With either missing it appears nowhere, and `/api/ask` answers 404. The demo seed starts with it switched on.
+It runs on [OpenRouter](https://openrouter.ai)'s free models. It needs **two things**: a key on the server, and head office switching it on for the company on the settings page (Settings → Ask Tally), after a consent screen that spells out what leaves the server. With either missing it appears nowhere, and `/api/ask` answers 404. Drafting is a second switch under the first, with its own consent screen; it only works while Ask Tally is on, and turning it off also stops Confirm on cards already open. The demo seed starts with both switched on.
 
 ```bash
 OPENROUTER_API_KEY=sk-or-...                 # in .env.local; without it the switch can't be turned on
@@ -102,7 +104,8 @@ Things to know before turning it on:
 
 - **What leaves the server:** each question sends product names, stock figures, costs and branch names to OpenRouter and the model's host. Free models' hosts may log or train on prompts. Fine for the fictional demo; for real data, use a paid model whose terms you accept.
 - **Free models are rate limited:** about 50 requests a day per OpenRouter account, and a question takes 2 or 3, so a busy demo can run dry (people see "Ask Tally couldn't answer just now"). Answers take 15 to 20 seconds.
-- **Free models come and go.** `pnpm eval:ask` runs golden questions against any model (`pnpm eval:ask --cases rice,low,refuse some/model:free`) using fixture data, not your database; run it before switching models.
+- **Free models make mistakes**, so read a draft before confirming it.
+- **Free models come and go.** `pnpm eval:ask` runs golden questions against any model (`pnpm eval:ask --cases rice,low,refuse,draft,dispatch,quantity some/model:free`) using fixture data, not your database; run it before switching models. The drafting cases check the quantities drafted, that it refuses a dispatch, that it never makes up a quantity, and that it never claims a draft was sent.
 
 ## Stack
 
@@ -185,7 +188,7 @@ pnpm db:reset     # wipe and reseed (stop the dev server first; needs --yes for 
 - who hears about what in notifications;
 - the till offline: queued sales sent once on reconnect, restored after a reload, refusals routed to a manager, and the service worker opening the till from cold;
 - the command palette, the till, settings and the forms, rendered in a DOM;
-- Ask Tally: every tool against a fake data port (which branch each role reached, and refusals that read nothing), the model loop against a mock model, and the panel.
+- Ask Tally: every tool against a fake data port (which branch each role reached, and refusals that read nothing), the model loop against a mock model, and the panel; drafts too (the quantities, who is offered which draft, a port with nothing that writes), and Confirm per role against the database.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint and typecheck, the tests and a production build on every pull request and every push to `main`. A pre-commit hook (Husky and lint-staged) runs `ultracite fix` on the files you commit.
 

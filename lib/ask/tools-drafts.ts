@@ -58,7 +58,7 @@ const productsArgument = z
   .max(ASK_MAX_DRAFT_LINES)
   .optional()
   .describe(
-    "Products from findProducts. Leave out for everything that's low at the branch."
+    'Only products the person named, with ids from findProducts or lowStock. For "what\'s low", leave this out: everything low at the branch is drafted.'
   );
 
 type ProductsArgument = z.output<typeof productsArgument>;

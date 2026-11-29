@@ -74,6 +74,28 @@ export const askSuggestions = (
   return [...questions, last].slice(0, MAX_SUGGESTIONS);
 };
 
+/**
+ * The one change an empty Ask offers to draft, when drafting is on: for the
+ * branch on screen, and only one this person may make there. None for all
+ * branches, since a draft is for one branch.
+ */
+export const draftSuggestion = (
+  actor: Actor,
+  here: SuggestionPlace | null
+): string | null => {
+  if (here === null) {
+    return null;
+  }
+
+  if (here.kind === "store" && canRequestStock(actor, here.id)) {
+    return `Request what's low at ${here.name} from the warehouse`;
+  }
+
+  return canDraftPurchaseOrder(actor, here.id)
+    ? `Draft orders for what's low at ${here.name}`
+    : null;
+};
+
 export interface AskPaletteSettings {
   readonly suggestions: readonly string[];
   /** Ask Tally may draft changes for this person to confirm. */
@@ -102,8 +124,16 @@ export const askPaletteSettings = (
       ? branches.find((item) => item.id === scope.branchId)
       : undefined;
 
+  const drafting = draftsOn && canDraftSomething(actor, branches);
+  const questions = askSuggestions(actor, here ?? null);
+  const draft = drafting ? draftSuggestion(actor, here ?? null) : null;
+
   return {
-    drafting: draftsOn && canDraftSomething(actor, branches),
-    suggestions: askSuggestions(actor, here ?? null),
+    drafting,
+    // The draft takes the last place, so the list stays the same length.
+    suggestions:
+      draft === null
+        ? questions
+        : [...questions.slice(0, MAX_SUGGESTIONS - 1), draft],
   };
 };

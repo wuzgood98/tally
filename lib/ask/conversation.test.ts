@@ -11,7 +11,11 @@ import {
   messageDrafts,
   toolLinks,
 } from "@/lib/ask/conversation";
-import { askPaletteSettings, askSuggestions } from "@/lib/ask/suggestions";
+import {
+  askPaletteSettings,
+  askSuggestions,
+  draftSuggestion,
+} from "@/lib/ask/suggestions";
 import { askRowLabel, opensAsk } from "@/lib/palette-ask";
 import type { Actor } from "@/lib/permissions";
 
@@ -336,6 +340,48 @@ describe("messageDrafts", () => {
     ]);
 
     expect(messageDrafts(message)).toEqual([]);
+  });
+});
+
+describe("draftSuggestion", () => {
+  const spintex = { id: "SPX", kind: "store" as const, name: "Spintex" };
+
+  const tema = {
+    id: "TMA",
+    kind: "warehouse" as const,
+    name: "Tema Distribution Centre",
+  };
+
+  it("offers a request at a store, and orders at the warehouse", () => {
+    expect(draftSuggestion(manager, spintex)).toBe(
+      "Request what's low at Spintex from the warehouse"
+    );
+    expect(draftSuggestion(admin, tema)).toBe(
+      "Draft orders for what's low at Tema Distribution Centre"
+    );
+  });
+
+  it("offers nothing that would be refused, or for every branch", () => {
+    expect(draftSuggestion(storekeeper, tema)).toBeNull();
+    expect(
+      draftSuggestion(manager, { id: "KSI", kind: "store", name: "Kumasi" })
+    ).toBeNull();
+    expect(draftSuggestion(admin, null)).toBeNull();
+  });
+
+  it("takes the last suggestion only while drafting is on", () => {
+    const branches = [spintex];
+    const here = { branchId: "SPX", kind: "branch" as const };
+    const on = askPaletteSettings(manager, here, branches, true, true);
+    const off = askPaletteSettings(manager, here, branches, true, false);
+
+    expect(on?.drafting).toBe(true);
+    expect(on?.suggestions).toHaveLength(4);
+    expect(on?.suggestions.at(-1)).toBe(
+      "Request what's low at Spintex from the warehouse"
+    );
+    expect(off?.drafting).toBe(false);
+    expect(off?.suggestions.join(" ")).not.toContain("Request");
   });
 });
 
