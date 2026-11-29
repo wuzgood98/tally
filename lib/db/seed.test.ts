@@ -232,11 +232,13 @@ describe("seed", () => {
     expect(behind).toEqual([]);
   });
 
-  it("turns Ask Tally on, as head office, for the demo", async () => {
+  it("turns Ask Tally and its drafts on, as head office, for the demo", async () => {
     const settings = await readCompanySettings(connection.db, {});
 
     expect(settings.askTally.on).toBe(true);
     expect(settings.askTally.turnedOn?.by).toBe("Efua Asante");
+    expect(settings.askTallyDrafts.on).toBe(true);
+    expect(settings.askTallyDrafts.turnedOn?.by).toBe("Efua Asante");
   });
 
   it("refuses to seed twice", async () => {

@@ -212,6 +212,7 @@ describe("draftStockRequest", () => {
       "Kettle already has enough on the way, on order or requested to reach its top-up",
     ]);
     expect(result.say).toContain("Confirm");
+    expect(result.say).toContain("a stock request for Spintex with 1 line");
   });
 
   it("uses a stated quantity, and asks for one when there's no suggestion", async () => {

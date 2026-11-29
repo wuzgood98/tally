@@ -16,6 +16,8 @@ interface AskTallySwitchProps {
   /** "Efua Asante on 15 Nov 2026", once someone has turned it on. */
   readonly turnedOn: string | null;
   readonly hourlyLimit: number;
+  /** Ask Tally may draft changes (`isAskTallyDraftsOn`). */
+  readonly drafting?: boolean;
 }
 
 /** What the consent screen asks head office to know, in short. */
@@ -85,6 +87,7 @@ const Status = ({
  * the consent screen; turning it off takes nothing away, so it's one click.
  */
 export const AskTallySwitch = ({
+  drafting = false,
   state,
   turnedOn,
   hourlyLimit,
@@ -175,7 +178,12 @@ export const AskTallySwitch = ({
         <dl className="grid gap-3 sm:grid-cols-3 sm:gap-0">
           {[
             { label: "questions per person", value: `${hourlyLimit} / hour` },
-            { label: "never changes stock", value: "Reads only" },
+            drafting
+              ? {
+                  label: "nothing changes until someone confirms",
+                  value: "Drafts only",
+                }
+              : { label: "never changes stock", value: "Reads only" },
             { label: "each person sees only what they may", value: "By role" },
           ].map((fact) => (
             <div

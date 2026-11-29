@@ -266,3 +266,47 @@ export const setAskTally = async (
 
   await writeCompanyRow(db, values);
 };
+
+/**
+ * Head office lets Ask Tally draft changes for people to confirm (the page
+ * asks for consent first), or stops it. Drafting needs Ask Tally on, so it
+ * can't be turned on before; turning Ask Tally off leaves this as it is.
+ */
+export const setAskTallyDrafts = async (
+  db: Db,
+  actor: Actor,
+  raw: boolean
+): Promise<void> => {
+  assertCanSwitchAskTally(actor);
+
+  const parsed = askTallyInput.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new StockError("invalid_input", "Choose on or off.");
+  }
+
+  if (parsed.data) {
+    const settings = await readCompanySettings(db);
+
+    if (!settings.askTally.on) {
+      throw new StockError(
+        "conflict",
+        "Turn on Ask Tally first: drafting is part of it."
+      );
+    }
+  }
+
+  const values = parsed.data
+    ? {
+        askTallyDraftsEnabled: true,
+        askTallyDraftsEnabledAt: sql`now()`,
+        askTallyDraftsEnabledById: actor.id,
+      }
+    : {
+        askTallyDraftsDisabledAt: sql`now()`,
+        askTallyDraftsDisabledById: actor.id,
+        askTallyDraftsEnabled: false,
+      };
+
+  await writeCompanyRow(db, values);
+};

@@ -11,6 +11,7 @@ import {
   companyInput,
   saveCompany,
   setAskTally,
+  setAskTallyDrafts,
 } from "@/lib/company";
 import { getDb } from "@/lib/db";
 import { isDemo } from "@/lib/demo";
@@ -164,6 +165,40 @@ export const switchAskTally = async (
   }
 
   // The palette's Ask row is drawn by the layout on every page.
+  revalidatePath("/", "layout");
+
+  return { error: null };
+};
+
+/**
+ * Lets Ask Tally draft changes for people to confirm (the page shows its own
+ * consent screen first), or stops it. Off applies on the next question, and
+ * to Confirm on cards already open.
+ */
+export const switchAskTallyDrafts = async (
+  on: boolean
+): Promise<SettingsFormState> => {
+  const viewer = await requireViewer();
+
+  // Typed, but a Server Action's argument comes off the wire.
+  const parsed = askTallyInput.safeParse(on);
+
+  if (!parsed.success) {
+    return { error: "Choose on or off." };
+  }
+
+  try {
+    // setAskTallyDrafts checks the role first, then that Ask Tally is on.
+    await setAskTallyDrafts(getDb(), viewer, parsed.data);
+  } catch (error) {
+    if (error instanceof StockError) {
+      return { error: error.message };
+    }
+
+    throw error;
+  }
+
+  // The palette's footer and its draft tools follow the switch.
   revalidatePath("/", "layout");
 
   return { error: null };

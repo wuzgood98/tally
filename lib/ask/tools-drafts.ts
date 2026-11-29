@@ -213,6 +213,19 @@ const gather = async (
 };
 
 /** The result once the drafts are made, spending the budget. */
+/** "a stock request for Spintex with 32 lines", so the model never counts. */
+const draftWords = (draft: AskDraft): string => {
+  if (draft.kind === "reorder_point") {
+    return `${draft.productName}'s reorder point at ${draft.branchName}, from ${draft.from} to ${draft.to}`;
+  }
+
+  const lines = `${draft.lines.length} ${draft.lines.length === 1 ? "line" : "lines"}`;
+
+  return draft.kind === "stock_request"
+    ? `a stock request for ${draft.branchName} with ${lines}`
+    : `a purchase order for ${draft.branchName} from ${draft.supplierName} with ${lines}`;
+};
+
 const drafted = (
   budget: DraftBudget,
   drafts: readonly AskDraft[],
@@ -221,19 +234,24 @@ const drafted = (
 ): AskDraftsResult => {
   budget.left -= drafts.length;
 
+  const products = `${skipped.length} ${skipped.length === 1 ? "product" : "products"}`;
+
   if (drafts.length === 0) {
     return {
       drafts,
-      say: "Nothing was drafted: say why, naming what was left out.",
+      say: `Nothing was drafted; ${products} left out. Say why, quoting that count.`,
       skipped,
     };
   }
 
-  const leftOut = skipped.length > 0 ? " Name what was left out, and why." : "";
+  const leftOut =
+    skipped.length > 0 ? ` Say ${products} were left out, and why.` : "";
+
+  const what = `Drafted ${drafts.map(draftWords).join("; ")}: quote these counts, never count lines yourself.`;
 
   return {
     drafts,
-    say: `${CONFIRM_WORDS}${leftOut}${full ? ` ${FULL_WORDS}` : ""}`,
+    say: `${what} ${CONFIRM_WORDS}${leftOut}${full ? ` ${FULL_WORDS}` : ""}`,
     skipped,
   };
 };
