@@ -131,6 +131,9 @@ describe("UrlSearch", () => {
         timeout: SEARCH_DEBOUNCE_MS * 3,
       }
     );
+    await pastDebounce();
+    // One update with both: the search and the page it resets never reach
+    // the URL apart (two server renders, the first without the search).
     expect(queries()).toEqual(["?status=low&q=rice"]);
     expect(onUrlUpdate.mock.calls[0]?.[0].options).toMatchObject({
       history: "replace",
