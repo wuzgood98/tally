@@ -271,6 +271,15 @@ const saveLevelSettings = async (
   );
 
   await db.transaction(async (tx) => {
+    // The product first, as a receipt takes it (for its average cost)
+    // before the stock row: the history row's foreign key would otherwise
+    // take it after the stock row, and the two could deadlock.
+    await tx
+      .select({ id: product.id })
+      .from(product)
+      .where(eq(product.id, input.productId))
+      .for("key share");
+
     // Make sure the row exists, then lock it, so two saves at once each
     // record what the other left rather than the same "before".
     await tx

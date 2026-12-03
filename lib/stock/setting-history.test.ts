@@ -57,8 +57,9 @@ describe("setting history", () => {
 
     const by = world.spintexManager.id;
     const at = { branchId: SPINTEX, by, source: "form" };
+    const changes = await changesOf(productId);
 
-    expect(await changesOf(productId)).toEqual([
+    expect(changes.filter((change) => change.branchId === SPINTEX)).toEqual([
       { ...at, field: "reorder_point", from: null, to: "6" },
       { ...at, field: "bin_location", from: null, to: "A3-12" },
       { ...at, field: "reorder_point", from: "6", to: "9" },
@@ -140,6 +141,8 @@ describe("setting history", () => {
   });
 
   it("records nothing when the change is refused", async () => {
+    const before = await changesOf(world.products.old);
+
     await expect(
       setStockSettings(world.db, world.spintexStorekeeper, {
         binLocation: "Z9",
@@ -149,7 +152,7 @@ describe("setting history", () => {
       })
     ).rejects.toMatchObject({ code: "forbidden" });
 
-    expect(await changesOf(world.products.old)).toEqual([]);
+    expect(await changesOf(world.products.old)).toEqual(before);
   });
 
   it("records the company default when head office changes it", async () => {
@@ -181,7 +184,9 @@ describe("setting history", () => {
     await edit(row.reorderPoint);
     await edit(row.reorderPoint + 5);
 
-    expect(await changesOf(productId)).toEqual([
+    const changes = await changesOf(productId);
+
+    expect(changes.filter((change) => change.branchId === null)).toEqual([
       {
         branchId: null,
         by: world.admin.id,

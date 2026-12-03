@@ -5,6 +5,8 @@
  * transaction, so a change that rolls back leaves no history.
  */
 
+import { sql } from "drizzle-orm";
+
 import type { Tx } from "@/lib/db/client";
 import { settingChange } from "@/lib/db/schema";
 import type { RecordSource, SettingField } from "@/lib/db/schema";
@@ -49,6 +51,10 @@ export const recordSettingChanges = async (
           {
             branchId: place.branchId,
             changedById: actor.id,
+            // When this statement runs, after the row lock: now() is the
+            // transaction's start, so a save that waited on another would
+            // look older than the change it follows.
+            createdAt: sql`statement_timestamp()`,
             field: edit.field,
             newValue,
             oldValue,
