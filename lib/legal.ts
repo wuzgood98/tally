@@ -14,7 +14,7 @@ export const FEEDBACK_EMAIL = "feedback@g14o.dev";
 
 /** Change these whenever the page's text changes. */
 export const TERMS_UPDATED = "2026-11-15";
-export const PRIVACY_UPDATED = "2026-11-29";
+export const PRIVACY_UPDATED = "2026-12-03";
 
 export const TERMS_PATH = "/terms" satisfies PublicPath;
 export const PRIVACY_PATH = "/privacy" satisfies PublicPath;

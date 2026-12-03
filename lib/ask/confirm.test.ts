@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { confirmDraft } from "@/lib/ask/confirm";
@@ -7,6 +7,7 @@ import { setStockSettings } from "@/lib/catalogue";
 import {
   branch,
   purchaseOrder,
+  settingChange,
   stockLevel,
   stockRequest,
 } from "@/lib/db/schema";
@@ -189,5 +190,24 @@ describe("confirmDraft", () => {
       );
 
     expect(row).toEqual({ binLocation: "B7", reorderPoint: 12 });
+
+    const changes = await world.db
+      .select({
+        field: settingChange.field,
+        from: settingChange.oldValue,
+        source: settingChange.source,
+        to: settingChange.newValue,
+      })
+      .from(settingChange)
+      .where(eq(settingChange.productId, world.products.kettle))
+      .orderBy(asc(settingChange.id));
+
+    expect(changes.at(-1)).toEqual({
+      field: "reorder_point",
+      from: "5",
+      source: "ask",
+      to: "12",
+    });
+    expect(changes).toHaveLength(3);
   });
 });

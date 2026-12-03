@@ -11,6 +11,7 @@ import {
   purchaseOrder,
   sale,
   saleReturnLine,
+  settingChange,
   stockLevel,
   stockRequest,
   stockTransfer,
@@ -230,6 +231,38 @@ describe("seed", () => {
     );
 
     expect(behind).toEqual([]);
+  });
+
+  it("seeds setting changes in time order, one through Ask Tally", async () => {
+    const rows = await connection.db
+      .select({
+        branchId: settingChange.branchId,
+        createdAt: settingChange.createdAt,
+        field: settingChange.field,
+        newValue: settingChange.newValue,
+        source: settingChange.source,
+      })
+      .from(settingChange)
+      .orderBy(asc(settingChange.id));
+
+    const behind = rows.filter(
+      (row, index) =>
+        index > 0 &&
+        row.createdAt < (rows[index - 1]?.createdAt ?? row.createdAt)
+    );
+
+    const future = rows.filter((row) => row.createdAt > new Date(SEEDED_AT));
+
+    expect(rows).toHaveLength(5);
+    expect(behind).toEqual([]);
+    expect(future).toEqual([]);
+    expect(rows.filter((row) => row.source === "ask")).toHaveLength(1);
+    expect(rows.map((row) => row.field)).toContain("bin_location");
+    // Head office's company default, and a branch set back to it.
+    expect(rows.some((row) => row.branchId === null)).toBe(true);
+    expect(
+      rows.some((row) => row.branchId !== null && row.newValue === null)
+    ).toBe(true);
   });
 
   it("turns Ask Tally and its drafts on, as head office, for the demo", async () => {

@@ -1,9 +1,16 @@
-import { ClipboardList, History, PackagePlus, Pencil } from "lucide-react";
+import {
+  ClipboardList,
+  History,
+  PackagePlus,
+  Pencil,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { SettingChangeTable } from "@/components/catalogue/setting-change-table";
 import { StockSettingsForm } from "@/components/catalogue/stock-settings-form";
 import { BranchStockTable } from "@/components/stock/branch-stock-table";
 import { MovementTable } from "@/components/stock/movement-table";
@@ -24,12 +31,14 @@ import { getProduct, getProductLevels } from "@/lib/queries/products";
 import { getProductOnOrder } from "@/lib/queries/purchase-orders";
 import { getProductRequested } from "@/lib/queries/requests";
 import { getProductUnitsSold } from "@/lib/queries/sales";
+import { listSettingChanges } from "@/lib/queries/setting-changes";
 import { getProductInTransit } from "@/lib/queries/transfers";
 import { getScope, listBranches } from "@/lib/scope";
 import { queryString } from "@/lib/search-params";
 import { requireViewer } from "@/lib/session";
 
 const HISTORY = 25;
+const SETTING_CHANGES = 20;
 const SALES_DAYS = 30;
 
 const productId = (raw: string): number | null => {
@@ -85,20 +94,53 @@ const CostFacts = ({
   );
 };
 
+interface ProductPanelProps {
+  readonly productId: number;
+  readonly productName: string;
+  readonly branchId: string | undefined;
+}
+
+/**
+ * A panel of this product's latest records: "at this branch" while a
+ * branch is on screen, everywhere otherwise.
+ */
+const ScopedPanel = ({
+  id,
+  title,
+  branchId,
+  action,
+  isEmpty,
+  empty,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly branchId: string | undefined;
+  readonly action?: ReactNode;
+  readonly isEmpty: boolean;
+  readonly empty: ReactNode;
+  readonly children: ReactNode;
+}) => (
+  <Panel
+    action={action}
+    flush
+    id={id}
+    title={branchId === undefined ? title : `${title} at this branch`}
+  >
+    {isEmpty ? empty : children}
+  </Panel>
+);
+
 /** The latest movements: at the branch on screen, or everywhere. */
 const HistoryPanel = async ({
   productId: id,
   productName,
   branchId,
-}: {
-  readonly productId: number;
-  readonly productName: string;
-  readonly branchId: string | undefined;
-}) => {
+}: ProductPanelProps) => {
   const history = await listMovements({ branchId, productId: id }, HISTORY);
 
   return (
-    <Panel
+    <ScopedPanel
       action={
         <Link
           className="text-brand text-sm font-medium hover:underline"
@@ -107,23 +149,59 @@ const HistoryPanel = async ({
           All movements
         </Link>
       }
-      flush
-      id="history"
-      title={branchId === undefined ? "History" : "History at this branch"}
-    >
-      {history.length === 0 ? (
+      branchId={branchId}
+      empty={
         <EmptyNote icon={History} title="No stock has moved yet">
           Receipts, sales, transfers and adjustments of this product show here.
         </EmptyNote>
-      ) : (
-        <MovementTable
-          caption={`Stock movements for ${productName}`}
-          rows={history}
-          showBranch={branchId === undefined}
-          showProduct={false}
-        />
-      )}
-    </Panel>
+      }
+      id="history"
+      isEmpty={history.length === 0}
+      title="History"
+    >
+      <MovementTable
+        caption={`Stock movements for ${productName}`}
+        rows={history}
+        showBranch={branchId === undefined}
+        showProduct={false}
+      />
+    </ScopedPanel>
+  );
+};
+
+/**
+ * Who changed this product's reorder points and shelf locations: at the
+ * branch on screen (with the company default, which applies there too), or
+ * everywhere.
+ */
+const SettingChangesPanel = async ({
+  productId: id,
+  productName,
+  branchId,
+}: ProductPanelProps) => {
+  const changes = await listSettingChanges(
+    { branchId, productId: id },
+    SETTING_CHANGES
+  );
+
+  return (
+    <ScopedPanel
+      branchId={branchId}
+      empty={
+        <EmptyNote icon={SlidersHorizontal} title="No setting changes yet">
+          Changes to reorder points and shelf locations show here, with who made
+          them.
+        </EmptyNote>
+      }
+      id="setting-changes"
+      isEmpty={changes.length === 0}
+      title="Setting changes"
+    >
+      <SettingChangeTable
+        caption={`Setting changes for ${productName}`}
+        rows={changes}
+      />
+    </ScopedPanel>
   );
 };
 
@@ -341,11 +419,18 @@ const ProductPage = async ({ params }: PageProps<"/products/[id]">) => {
         ) : null}
 
         {backOffice ? (
-          <HistoryPanel
-            branchId={historyBranch}
-            productId={item.id}
-            productName={item.name}
-          />
+          <>
+            <HistoryPanel
+              branchId={historyBranch}
+              productId={item.id}
+              productName={item.name}
+            />
+            <SettingChangesPanel
+              branchId={historyBranch}
+              productId={item.id}
+              productName={item.name}
+            />
+          </>
         ) : null}
       </div>
     </>

@@ -19,6 +19,8 @@ import {
 import { canManageCatalogue, canSetReorderPoint } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions";
 import { StockError } from "@/lib/stock/errors";
+import type { RecordOptions } from "@/lib/stock/record-options";
+import { recordSettingChanges } from "@/lib/stock/setting-history";
 
 /** About GH₵10 million: catches a price typed into the wrong box. */
 const MAX_PRICE = 1_000_000_000;
@@ -174,15 +176,38 @@ export const updateProduct = async (
   await assertReferences(db, input);
   await assertUnique(db, input, productId);
 
-  const updated = await db
-    .update(product)
-    .set({ ...input, barcode: input.barcode ?? null })
-    .where(eq(product.id, productId))
-    .returning({ id: product.id });
+  await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ reorderPoint: product.reorderPoint })
+      .from(product)
+      .where(eq(product.id, productId))
+      // Not "update": a branch's settings save holds the product "key
+      // share", which this needn't wait for.
+      .for("no key update");
 
-  if (updated.length === 0) {
-    throw new StockError("not_found", "That product doesn't exist.");
-  }
+    if (before === undefined) {
+      throw new StockError("not_found", "That product doesn't exist.");
+    }
+
+    await tx
+      .update(product)
+      .set({ ...input, barcode: input.barcode ?? null })
+      .where(eq(product.id, productId));
+
+    await recordSettingChanges(
+      tx,
+      actor,
+      { branchId: null, productId },
+      [
+        {
+          field: "reorder_point",
+          from: before.reorderPoint,
+          to: input.reorderPoint,
+        },
+      ],
+      { source: "form" }
+    );
+  });
 };
 
 export const stockSettingsInput = z.object({
@@ -197,14 +222,28 @@ export const stockSettingsInput = z.object({
     .nullable(),
 });
 
-/** A branch's reorder point and shelf location for one product. */
-export const setStockSettings = async (
+/** Just a branch's reorder point: the shelf location stays as it is. */
+export const reorderPointInput = stockSettingsInput.omit({ binLocation: true });
+
+interface LevelSettings {
+  readonly branchId: string;
+  readonly productId: number;
+  readonly reorderPoint: number | null;
+  /** Undefined keeps the shelf location the row has. */
+  readonly binLocation?: string | null;
+}
+
+/**
+ * Saves a branch's settings for one product, with a history row for each
+ * one that changed. The current values are read under the row's lock, so a
+ * setting left alone keeps whatever it is at that moment.
+ */
+const saveLevelSettings = async (
   db: Db,
   actor: Actor,
-  raw: z.input<typeof stockSettingsInput>
+  input: LevelSettings,
+  { source = "form" }: RecordOptions
 ): Promise<void> => {
-  const input = parse(stockSettingsInput, raw, "Check the settings.");
-
   if (!canSetReorderPoint(actor, input.branchId)) {
     throw new StockError(
       "forbidden",
@@ -227,21 +266,105 @@ export const setStockSettings = async (
     throw new StockError("not_found", "That product or branch doesn't exist.");
   }
 
-  const values = {
-    binLocation: input.binLocation ?? null,
-    reorderPoint: input.reorderPoint,
-  };
+  const level = and(
+    eq(stockLevel.branchId, input.branchId),
+    eq(stockLevel.productId, input.productId)
+  );
 
-  await db
-    .insert(stockLevel)
-    .values({
-      ...values,
-      branchId: input.branchId,
-      onHand: 0,
-      productId: input.productId,
-    })
-    .onConflictDoUpdate({
-      set: values,
-      target: [stockLevel.branchId, stockLevel.productId],
-    });
+  await db.transaction(async (tx) => {
+    // The product first, as a receipt takes it (for its average cost)
+    // before the stock row: the history row's foreign key would otherwise
+    // take it after the stock row, and the two could deadlock.
+    await tx
+      .select({ id: product.id })
+      .from(product)
+      .where(eq(product.id, input.productId))
+      .for("key share");
+
+    // Make sure the row exists, then lock it, so two saves at once each
+    // record what the other left rather than the same "before".
+    await tx
+      .insert(stockLevel)
+      .values({
+        branchId: input.branchId,
+        onHand: 0,
+        productId: input.productId,
+      })
+      .onConflictDoNothing();
+
+    const [before] = await tx
+      .select({
+        binLocation: stockLevel.binLocation,
+        reorderPoint: stockLevel.reorderPoint,
+      })
+      .from(stockLevel)
+      .where(level)
+      .for("update");
+
+    const current = {
+      binLocation: before?.binLocation ?? null,
+      reorderPoint: before?.reorderPoint ?? null,
+    };
+
+    const values = {
+      binLocation:
+        input.binLocation === undefined
+          ? current.binLocation
+          : input.binLocation,
+      reorderPoint: input.reorderPoint,
+    };
+
+    await tx.update(stockLevel).set(values).where(level);
+
+    await recordSettingChanges(
+      tx,
+      actor,
+      { branchId: input.branchId, productId: input.productId },
+      [
+        {
+          field: "reorder_point",
+          from: current.reorderPoint,
+          to: values.reorderPoint,
+        },
+        {
+          field: "bin_location",
+          from: current.binLocation,
+          to: values.binLocation,
+        },
+      ],
+      { source }
+    );
+  });
+};
+
+/** A branch's reorder point and shelf location for one product. */
+export const setStockSettings = async (
+  db: Db,
+  actor: Actor,
+  raw: z.input<typeof stockSettingsInput>,
+  options: RecordOptions = {}
+): Promise<void> => {
+  const input = parse(stockSettingsInput, raw, "Check the settings.");
+
+  await saveLevelSettings(
+    db,
+    actor,
+    { ...input, binLocation: input.binLocation ?? null },
+    options
+  );
+};
+
+/**
+ * A branch's reorder point alone (an Ask Tally draft): the shelf location
+ * isn't read beforehand, so a move made meanwhile is never undone.
+ */
+export const setReorderPoint = async (
+  db: Db,
+  actor: Actor,
+  raw: z.input<typeof reorderPointInput>,
+  options: RecordOptions = {}
+): Promise<void> => {
+  const input = parse(reorderPointInput, raw, "Check the reorder point.");
+
+  await saveLevelSettings(db, actor, input, options);
 };
