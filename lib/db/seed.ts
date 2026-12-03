@@ -50,6 +50,8 @@ import {
   runPurchasingEvent,
 } from "@/lib/db/seed-purchasing";
 import type { PurchasingEvent } from "@/lib/db/seed-purchasing";
+import { planSettingChanges, runSettingEvent } from "@/lib/db/seed-settings";
+import type { SettingEvent } from "@/lib/db/seed-settings";
 import type { Actor } from "@/lib/permissions";
 import { adjustStock } from "@/lib/stock/adjust";
 import { StockError } from "@/lib/stock/errors";
@@ -393,6 +395,7 @@ type HistoryEvent =
       readonly oversell: boolean;
     }
   | { readonly at: Date; readonly kind: "return"; readonly branchId: string }
+  | SettingEvent
   | PurchasingEvent;
 
 const WAREHOUSE_ID = "TMA";
@@ -598,7 +601,8 @@ const planHistory = (
       key: transferKey,
       kind: "arrival",
       short: false,
-    }))
+    })),
+    ...planSettingChanges(startOfHistory)
   );
 
   return events
@@ -1073,6 +1077,12 @@ const runHistory = async (
     if (isPurchasingEvent(event)) {
       await runPurchasingEvent(purchasing, event);
       await backdateNotifications(event.at);
+
+      continue;
+    }
+
+    if (event.kind === "setting") {
+      await runSettingEvent(db, staff, products, event);
 
       continue;
     }

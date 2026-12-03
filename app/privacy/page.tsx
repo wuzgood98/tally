@@ -63,7 +63,8 @@ const PrivacyPage = async () => {
           <li>
             <strong>Your work:</strong> every delivery, count, write-off,
             transfer, order, request, sale and approval records who did it and
-            when.
+            when, and so does every change to a reorder point or shelf location,
+            with the value before and after.
           </li>
           <li>
             <strong>Notifications:</strong> when someone else&rsquo;s work
@@ -125,9 +126,9 @@ const PrivacyPage = async () => {
           models&rsquo; hosts may keep or learn from what they&rsquo;re sent.
           Cashiers don&rsquo;t have Ask Tally. If head office also lets it draft
           changes, it can propose a stock request, a purchase order or a reorder
-          point, but nothing changes until you press Confirm. A request or order
-          made that way keeps your name as its author and notes that it came
-          from Ask Tally.
+          point, but nothing changes until you press Confirm. A request, order
+          or reorder point made that way keeps your name as its author and notes
+          that it came from Ask Tally.
         </p>
       </LegalSection>
 
