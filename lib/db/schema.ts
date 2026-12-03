@@ -813,6 +813,53 @@ export const companySettings = pgTable(
   ]
 );
 
+// ---------------------------------------------------------------------------
+// Setting history.
+// ---------------------------------------------------------------------------
+
+export const settingFieldEnum = pgEnum("setting_field", [
+  "reorder_point",
+  "bin_location",
+]);
+
+/**
+ * One changed stock setting: a branch's reorder point or shelf location, or
+ * (no branch) the product's company default reorder point. Written in the
+ * same transaction as the change, one row per field that changed; never
+ * edited or deleted, like the ledger. Values are text: a reorder point's
+ * figures, a shelf location as typed, null for "company default" / "none".
+ */
+export const settingChange = pgTable(
+  "setting_change",
+  {
+    /** Null: the product's company default. */
+    branchId: text("branch_id").references(() => branch.id),
+    changedById: text("changed_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    field: settingFieldEnum("field").notNull(),
+    id: serial("id").primaryKey(),
+    newValue: text("new_value"),
+    oldValue: text("old_value"),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => product.id),
+    source: recordSourceEnum("source").notNull().default("form"),
+  },
+  (table) => [
+    index("setting_change_product_idx").on(table.productId, table.id),
+    check(
+      "setting_change_changed",
+      sql`${table.oldValue} is distinct from ${table.newValue}`
+    ),
+    check(
+      "setting_change_default_is_reorder",
+      sql`${table.branchId} is not null or ${table.field}::text = 'reorder_point'`
+    ),
+  ]
+);
+
 export const notificationKindEnum = pgEnum("notification_kind", [
   "po_drafted",
   "po_approved",
@@ -891,3 +938,5 @@ export type StockRequestStatus =
 export type RecordSource = (typeof recordSourceEnum.enumValues)[number];
 
 export type Unit = (typeof unitEnum.enumValues)[number];
+
+export type SettingField = (typeof settingFieldEnum.enumValues)[number];

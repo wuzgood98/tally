@@ -6,8 +6,6 @@
  * stops cards already on screen too.
  */
 
-import { and, eq } from "drizzle-orm";
-
 import { askDraftSchema } from "@/lib/ask/drafts";
 import type {
   AskDraft,
@@ -15,9 +13,8 @@ import type {
   AskDraftOutcome,
   AskDraftRawInput,
 } from "@/lib/ask/drafts";
-import { setStockSettings } from "@/lib/catalogue";
+import { setReorderPoint } from "@/lib/catalogue";
 import type { Db } from "@/lib/db/client";
-import { stockLevel } from "@/lib/db/schema";
 import { formatCount } from "@/lib/format";
 import { canAskTally } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions";
@@ -33,25 +30,6 @@ const lineInput = (lines: readonly AskDraftLine[]) =>
     productId: line.productId,
     quantity: line.quantity,
   }));
-
-/** The shelf location stays as it is: the draft only moves the reorder point. */
-const binLocationOf = async (
-  db: Db,
-  branchId: string,
-  productId: number
-): Promise<string | null> => {
-  const [row] = await db
-    .select({ binLocation: stockLevel.binLocation })
-    .from(stockLevel)
-    .where(
-      and(
-        eq(stockLevel.branchId, branchId),
-        eq(stockLevel.productId, productId)
-      )
-    );
-
-  return row?.binLocation ?? null;
-};
 
 const carryOut = async (
   db: Db,
@@ -90,12 +68,16 @@ const carryOut = async (
     }
 
     case "reorder_point": {
-      await setStockSettings(db, actor, {
-        binLocation: await binLocationOf(db, draft.branchId, draft.productId),
-        branchId: draft.branchId,
-        productId: draft.productId,
-        reorderPoint: draft.to,
-      });
+      await setReorderPoint(
+        db,
+        actor,
+        {
+          branchId: draft.branchId,
+          productId: draft.productId,
+          reorderPoint: draft.to,
+        },
+        { source: "ask" }
+      );
 
       return {
         href: `/products/${draft.productId}`,
