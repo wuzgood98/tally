@@ -9,8 +9,9 @@ import { sql } from "drizzle-orm";
 
 import type { Tx } from "@/lib/db/client";
 import { settingChange } from "@/lib/db/schema";
-import type { RecordSource, SettingField } from "@/lib/db/schema";
+import type { SettingField } from "@/lib/db/schema";
 import type { Actor } from "@/lib/permissions";
+import type { RecordOptions } from "@/lib/stock/record-options";
 
 /** A setting's value as history keeps it: null is "default" or "none". */
 type SettingValue = number | string | null;
@@ -39,7 +40,7 @@ export const recordSettingChanges = async (
   actor: Actor,
   place: SettingPlace,
   edits: readonly SettingEdit[],
-  source: RecordSource
+  { source }: Required<RecordOptions>
 ): Promise<void> => {
   const rows = edits.flatMap((edit) => {
     const oldValue = asText(edit.from);

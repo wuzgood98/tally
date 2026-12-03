@@ -16,7 +16,6 @@ import {
   supplier,
   unitEnum,
 } from "@/lib/db/schema";
-import type { RecordSource } from "@/lib/db/schema";
 import { canManageCatalogue, canSetReorderPoint } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions";
 import { StockError } from "@/lib/stock/errors";
@@ -182,7 +181,9 @@ export const updateProduct = async (
       .select({ reorderPoint: product.reorderPoint })
       .from(product)
       .where(eq(product.id, productId))
-      .for("update");
+      // Not "update": a branch's settings save holds the product "key
+      // share", which this needn't wait for.
+      .for("no key update");
 
     if (before === undefined) {
       throw new StockError("not_found", "That product doesn't exist.");
@@ -204,7 +205,7 @@ export const updateProduct = async (
           to: input.reorderPoint,
         },
       ],
-      "form"
+      { source: "form" }
     );
   });
 };
@@ -241,7 +242,7 @@ const saveLevelSettings = async (
   db: Db,
   actor: Actor,
   input: LevelSettings,
-  source: RecordSource
+  { source = "form" }: RecordOptions
 ): Promise<void> => {
   if (!canSetReorderPoint(actor, input.branchId)) {
     throw new StockError(
@@ -300,14 +301,16 @@ const saveLevelSettings = async (
       .where(level)
       .for("update");
 
-    const was = {
+    const current = {
       binLocation: before?.binLocation ?? null,
       reorderPoint: before?.reorderPoint ?? null,
     };
 
     const values = {
       binLocation:
-        input.binLocation === undefined ? was.binLocation : input.binLocation,
+        input.binLocation === undefined
+          ? current.binLocation
+          : input.binLocation,
       reorderPoint: input.reorderPoint,
     };
 
@@ -320,16 +323,16 @@ const saveLevelSettings = async (
       [
         {
           field: "reorder_point",
-          from: was.reorderPoint,
+          from: current.reorderPoint,
           to: values.reorderPoint,
         },
         {
           field: "bin_location",
-          from: was.binLocation,
+          from: current.binLocation,
           to: values.binLocation,
         },
       ],
-      source
+      { source }
     );
   });
 };
@@ -339,7 +342,7 @@ export const setStockSettings = async (
   db: Db,
   actor: Actor,
   raw: z.input<typeof stockSettingsInput>,
-  { source = "form" }: RecordOptions = {}
+  options: RecordOptions = {}
 ): Promise<void> => {
   const input = parse(stockSettingsInput, raw, "Check the settings.");
 
@@ -347,7 +350,7 @@ export const setStockSettings = async (
     db,
     actor,
     { ...input, binLocation: input.binLocation ?? null },
-    source
+    options
   );
 };
 
@@ -359,9 +362,9 @@ export const setReorderPoint = async (
   db: Db,
   actor: Actor,
   raw: z.input<typeof reorderPointInput>,
-  { source = "form" }: RecordOptions = {}
+  options: RecordOptions = {}
 ): Promise<void> => {
   const input = parse(reorderPointInput, raw, "Check the reorder point.");
 
-  await saveLevelSettings(db, actor, input, source);
+  await saveLevelSettings(db, actor, input, options);
 };

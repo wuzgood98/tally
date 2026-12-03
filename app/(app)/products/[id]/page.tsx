@@ -94,20 +94,53 @@ const CostFacts = ({
   );
 };
 
+interface ProductPanelProps {
+  readonly productId: number;
+  readonly productName: string;
+  readonly branchId: string | undefined;
+}
+
+/**
+ * A panel of this product's latest records: "at this branch" while a
+ * branch is on screen, everywhere otherwise.
+ */
+const ScopedPanel = ({
+  id,
+  title,
+  branchId,
+  action,
+  isEmpty,
+  empty,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly branchId: string | undefined;
+  readonly action?: ReactNode;
+  readonly isEmpty: boolean;
+  readonly empty: ReactNode;
+  readonly children: ReactNode;
+}) => (
+  <Panel
+    action={action}
+    flush
+    id={id}
+    title={branchId === undefined ? title : `${title} at this branch`}
+  >
+    {isEmpty ? empty : children}
+  </Panel>
+);
+
 /** The latest movements: at the branch on screen, or everywhere. */
 const HistoryPanel = async ({
   productId: id,
   productName,
   branchId,
-}: {
-  readonly productId: number;
-  readonly productName: string;
-  readonly branchId: string | undefined;
-}) => {
+}: ProductPanelProps) => {
   const history = await listMovements({ branchId, productId: id }, HISTORY);
 
   return (
-    <Panel
+    <ScopedPanel
       action={
         <Link
           className="text-brand text-sm font-medium hover:underline"
@@ -116,23 +149,23 @@ const HistoryPanel = async ({
           All movements
         </Link>
       }
-      flush
-      id="history"
-      title={branchId === undefined ? "History" : "History at this branch"}
-    >
-      {history.length === 0 ? (
+      branchId={branchId}
+      empty={
         <EmptyNote icon={History} title="No stock has moved yet">
           Receipts, sales, transfers and adjustments of this product show here.
         </EmptyNote>
-      ) : (
-        <MovementTable
-          caption={`Stock movements for ${productName}`}
-          rows={history}
-          showBranch={branchId === undefined}
-          showProduct={false}
-        />
-      )}
-    </Panel>
+      }
+      id="history"
+      isEmpty={history.length === 0}
+      title="History"
+    >
+      <MovementTable
+        caption={`Stock movements for ${productName}`}
+        rows={history}
+        showBranch={branchId === undefined}
+        showProduct={false}
+      />
+    </ScopedPanel>
   );
 };
 
@@ -145,38 +178,30 @@ const SettingChangesPanel = async ({
   productId: id,
   productName,
   branchId,
-}: {
-  readonly productId: number;
-  readonly productName: string;
-  readonly branchId: string | undefined;
-}) => {
+}: ProductPanelProps) => {
   const changes = await listSettingChanges(
     { branchId, productId: id },
     SETTING_CHANGES
   );
 
   return (
-    <Panel
-      flush
-      id="setting-changes"
-      title={
-        branchId === undefined
-          ? "Setting changes"
-          : "Setting changes at this branch"
-      }
-    >
-      {changes.length === 0 ? (
+    <ScopedPanel
+      branchId={branchId}
+      empty={
         <EmptyNote icon={SlidersHorizontal} title="No setting changes yet">
           Changes to reorder points and shelf locations show here, with who made
           them.
         </EmptyNote>
-      ) : (
-        <SettingChangeTable
-          caption={`Setting changes for ${productName}`}
-          rows={changes}
-        />
-      )}
-    </Panel>
+      }
+      id="setting-changes"
+      isEmpty={changes.length === 0}
+      title="Setting changes"
+    >
+      <SettingChangeTable
+        caption={`Setting changes for ${productName}`}
+        rows={changes}
+      />
+    </ScopedPanel>
   );
 };
 

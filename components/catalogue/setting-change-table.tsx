@@ -1,40 +1,54 @@
+import type { ReactNode } from "react";
+
 import { ViaAskTally } from "@/components/ask/via-ask-tally";
 import { Table, Td, Th } from "@/components/ui/table";
 import type { SettingField } from "@/lib/db/schema";
 import { formatCount, formatDateTime, isoString } from "@/lib/format";
 import type { SettingChangeRow } from "@/lib/queries/setting-changes";
 
-const FIELD_LABELS = {
-  bin_location: "Shelf location",
-  reorder_point: "Reorder point",
-} as const satisfies Record<SettingField, string>;
+interface FieldDisplay {
+  readonly label: string;
+  /** What an empty value means for this field. */
+  readonly empty: string;
+  readonly render: (value: string) => ReactNode;
+}
 
 /**
- * A value as history keeps it. A branch's empty reorder point is the
+ * How each setting reads in history. A branch's empty reorder point is the
  * company default, named without a figure: the default may have differed
  * then.
  */
-const Value = ({
+const FIELDS = {
+  bin_location: {
+    empty: "None",
+    label: "Shelf location",
+    render: (value) => <span className="font-mono text-xs">{value}</span>,
+  },
+  reorder_point: {
+    empty: "Company default",
+    label: "Reorder point",
+    render: (value) => (
+      <span className="figures">{formatCount(Number(value))}</span>
+    ),
+  },
+} as const satisfies Record<SettingField, FieldDisplay>;
+
+/** "Company default" or "None": set apart from a value someone typed. */
+const QUIET = "text-ink-2";
+
+/** One side of a change, as history keeps it. */
+const SettingValue = ({
   field,
   value,
 }: {
   readonly field: SettingField;
   readonly value: string | null;
-}) => {
-  if (value === null) {
-    return (
-      <span className="text-ink-3">
-        {field === "reorder_point" ? "Company default" : "None"}
-      </span>
-    );
-  }
-
-  return field === "reorder_point" ? (
-    <span className="figures">{formatCount(Number(value))}</span>
+}) =>
+  value === null ? (
+    <span className={QUIET}>{FIELDS[field].empty}</span>
   ) : (
-    <span className="font-mono text-xs">{value}</span>
+    FIELDS[field].render(value)
   );
-};
 
 interface SettingChangeTableProps {
   readonly rows: readonly SettingChangeRow[];
@@ -66,25 +80,24 @@ export const SettingChangeTable = ({
             </time>
           </Td>
           <Td nowrap>
-            {row.branchName ?? (
-              <span className="text-ink-2">Company default</span>
-            )}
+            {row.branchName ?? <span className={QUIET}>Company default</span>}
           </Td>
-          <Td nowrap>{FIELD_LABELS[row.field]}</Td>
+          <Td nowrap>{FIELDS[row.field].label}</Td>
           <Td nowrap>
-            <Value field={row.field} value={row.oldValue} />
+            <SettingValue field={row.field} value={row.oldValue} />
             <span aria-hidden="true" className="text-ink-3 px-1.5">
               →
             </span>
             <span className="sr-only"> to </span>
-            <Value field={row.field} value={row.newValue} />
+            <SettingValue field={row.field} value={row.newValue} />
           </Td>
           <Td tone="muted" nowrap>
             {row.userName}
             {row.source === "ask" ? (
-              <span className="ms-2">
+              <>
+                {" · "}
                 <ViaAskTally />
-              </span>
+              </>
             ) : null}
           </Td>
         </tr>

@@ -826,7 +826,8 @@ export const settingFieldEnum = pgEnum("setting_field", [
  * One changed stock setting: a branch's reorder point or shelf location, or
  * (no branch) the product's company default reorder point. Written in the
  * same transaction as the change, one row per field that changed; never
- * edited or deleted, like the ledger. Values are text: a reorder point's
+ * edited or deleted, like the ledger (the seed alone backdates `created_at`
+ * to its scripted event, as it does the ledger's). Values are text: a reorder point's
  * figures, a shelf location as typed, null for "company default" / "none".
  */
 export const settingChange = pgTable(

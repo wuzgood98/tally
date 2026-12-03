@@ -163,7 +163,10 @@ const carryOut = async (
   }
 
   const [level] = await db
-    .select({ reorderPoint: stockLevel.reorderPoint })
+    .select({
+      binLocation: stockLevel.binLocation,
+      reorderPoint: stockLevel.reorderPoint,
+    })
     .from(stockLevel)
     .where(
       and(
@@ -178,9 +181,18 @@ const carryOut = async (
   }
 
   if (script.kind === "shelf") {
+    const shelf = (bay: number): string =>
+      `A${item.categoryIndex + 1}-${bay}-1`;
+
+    // A move to where it already sits would record nothing: take the next bay.
+    const binLocation =
+      shelf(script.bay) === level.binLocation
+        ? shelf(script.bay + 1)
+        : shelf(script.bay);
+
     // The form sends both fields: the reorder point goes back as it is.
     await setStockSettings(db, manager, {
-      binLocation: `A${item.categoryIndex + 1}-${script.bay}-1`,
+      binLocation,
       branchId: script.branchId,
       productId: item.id,
       reorderPoint: level.reorderPoint,
