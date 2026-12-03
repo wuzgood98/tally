@@ -1,9 +1,16 @@
-import { ClipboardList, History, PackagePlus, Pencil } from "lucide-react";
+import {
+  ClipboardList,
+  History,
+  PackagePlus,
+  Pencil,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { SettingChangeTable } from "@/components/catalogue/setting-change-table";
 import { StockSettingsForm } from "@/components/catalogue/stock-settings-form";
 import { BranchStockTable } from "@/components/stock/branch-stock-table";
 import { MovementTable } from "@/components/stock/movement-table";
@@ -24,12 +31,14 @@ import { getProduct, getProductLevels } from "@/lib/queries/products";
 import { getProductOnOrder } from "@/lib/queries/purchase-orders";
 import { getProductRequested } from "@/lib/queries/requests";
 import { getProductUnitsSold } from "@/lib/queries/sales";
+import { listSettingChanges } from "@/lib/queries/setting-changes";
 import { getProductInTransit } from "@/lib/queries/transfers";
 import { getScope, listBranches } from "@/lib/scope";
 import { queryString } from "@/lib/search-params";
 import { requireViewer } from "@/lib/session";
 
 const HISTORY = 25;
+const SETTING_CHANGES = 20;
 const SALES_DAYS = 30;
 
 const productId = (raw: string): number | null => {
@@ -121,6 +130,50 @@ const HistoryPanel = async ({
           rows={history}
           showBranch={branchId === undefined}
           showProduct={false}
+        />
+      )}
+    </Panel>
+  );
+};
+
+/**
+ * Who changed this product's reorder points and shelf locations: at the
+ * branch on screen (with the company default, which applies there too), or
+ * everywhere.
+ */
+const SettingChangesPanel = async ({
+  productId: id,
+  productName,
+  branchId,
+}: {
+  readonly productId: number;
+  readonly productName: string;
+  readonly branchId: string | undefined;
+}) => {
+  const changes = await listSettingChanges(
+    { branchId, productId: id },
+    SETTING_CHANGES
+  );
+
+  return (
+    <Panel
+      flush
+      id="setting-changes"
+      title={
+        branchId === undefined
+          ? "Setting changes"
+          : "Setting changes at this branch"
+      }
+    >
+      {changes.length === 0 ? (
+        <EmptyNote icon={SlidersHorizontal} title="No setting changes yet">
+          Changes to reorder points and shelf locations show here, with who made
+          them.
+        </EmptyNote>
+      ) : (
+        <SettingChangeTable
+          caption={`Setting changes for ${productName}`}
+          rows={changes}
         />
       )}
     </Panel>
@@ -341,11 +394,18 @@ const ProductPage = async ({ params }: PageProps<"/products/[id]">) => {
         ) : null}
 
         {backOffice ? (
-          <HistoryPanel
-            branchId={historyBranch}
-            productId={item.id}
-            productName={item.name}
-          />
+          <>
+            <HistoryPanel
+              branchId={historyBranch}
+              productId={item.id}
+              productName={item.name}
+            />
+            <SettingChangesPanel
+              branchId={historyBranch}
+              productId={item.id}
+              productName={item.name}
+            />
+          </>
         ) : null}
       </div>
     </>
