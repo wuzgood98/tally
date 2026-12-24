@@ -1,28 +1,23 @@
 /* oxlint-disable shadcn/no-inline-styles -- Satori (next/og) renders inline styles only; there is no stylesheet. */
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
 import { BRAND_COLORS, logoMarkDataUri } from "@/lib/brand";
+import { readAsset } from "@/lib/read-asset";
 import { SITE_NAME } from "@/lib/seo";
 
 export const OG_SIZE = { height: 630, width: 1200 } as const;
 export const OG_CONTENT_TYPE = "image/png";
 
-const FONT_DIR = path.join(process.cwd(), "assets/fonts");
-
 /**
- * Loaded once per server process: Geist and Geist Mono, as in the app. The
- * latin subsets have no cedi sign, so the card shows units and counts, never
- * money.
+ * Geist and Geist Mono, as in the app. The latin subsets have no cedi sign,
+ * so the card shows units and counts, never money.
  */
-const fontsPromise = Promise.all([
-  readFile(path.join(FONT_DIR, "geist-sans-latin-400-normal.woff")),
-  readFile(path.join(FONT_DIR, "geist-sans-latin-600-normal.woff")),
-  readFile(path.join(FONT_DIR, "geist-mono-latin-500-normal.woff")),
-]);
+const regular = readAsset("assets/fonts/geist-sans-latin-400-normal.woff");
+
+const semibold = readAsset("assets/fonts/geist-sans-latin-600-normal.woff");
+
+const mono = readAsset("assets/fonts/geist-mono-latin-500-normal.woff");
 
 const {
   accent,
@@ -265,14 +260,12 @@ interface OgImageProps {
  * The 1200 × 630 social card, in the app's own frame: graphite around an
  * inset canvas with the faint glow at its top. Satori supports flexbox only.
  */
-export const renderOgImage = async ({
+export const renderOgImage = ({
   eyebrow,
   title,
   subtitle,
-}: OgImageProps): Promise<ImageResponse> => {
-  const [regular, semibold, mono] = await fontsPromise;
-
-  return new ImageResponse(
+}: OgImageProps): ImageResponse =>
+  new ImageResponse(
     <div
       style={{
         background: night,
@@ -366,4 +359,3 @@ export const renderOgImage = async ({
       ],
     }
   );
-};

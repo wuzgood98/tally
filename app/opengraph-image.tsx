@@ -8,8 +8,8 @@ export {
 export const alt =
   "Tally: stock control for a retailer with several stores and a warehouse";
 
-const OpenGraphImage = async () =>
-  await renderOgImage({
+const OpenGraphImage = () =>
+  renderOgImage({
     eyebrow: "Stock control",
     subtitle:
       "Deliveries, transfers, counts, sales and reports for five stores and a warehouse.",
