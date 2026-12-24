@@ -149,12 +149,26 @@ pnpm exec tsx --env-file=.env.local scripts/seed.ts   # optional demo data
 
 ## Deploying
 
-The live demo runs on Vercel with a Supabase Postgres database. Any Node host works the same way:
+The live demo runs on Cloudflare with a Supabase Postgres database ([how](#the-live-demo-on-cloudflare)). To run your own, any Node host works with `pnpm build` and `pnpm start`:
 
 - **A database URL is required.** PGlite can't run on a serverless host, and a Vercel build without `DATABASE_URL` (or the `POSTGRES_URL` that Vercel's Supabase and Neon integrations set) stops with instructions.
 - Set `BETTER_AUTH_SECRET` (any long random string) and `BETTER_AUTH_URL` (the public URL).
 - If your database host signs with a certificate authority Node doesn't trust (Supabase does), put it in `DATABASE_CA_CERT`.
 - Migrate before the first start, and seed only if you want the demo data. `TALLY_DEMO=true` lists the demo accounts on the sign-in page.
+
+### The live demo, on Cloudflare
+
+Merging to `main` deploys [tally.g14o.dev](https://tally.g14o.dev). By hand:
+
+```bash
+pnpm build:cloudflare   # build it
+pnpm start:cloudflare   # try that build on your machine
+pnpm deploy:cloudflare  # build and put it live
+```
+
+- `cloudflare.config.ts` has the settings, `.env.cloudflare` the public addresses. The secrets (`BETTER_AUTH_SECRET`, `OPENROUTER_API_KEY`) are stored on Cloudflare.
+- Tally reaches the database through Hyperdrive, Cloudflare's connection pool, which holds the database password and certificate. To host your own copy this way, create a Hyperdrive with query caching off, then change its id and the domain in `cloudflare.config.ts`.
+- A deploy doesn't migrate the database. Run the migrations first.
 
 ### Before going live: Terms and Privacy
 
@@ -165,6 +179,7 @@ Tally ships a public [terms of use](app/terms/page.tsx) and [privacy notice](app
 ```bash
 pnpm dev          # start the dev server
 pnpm build        # production build
+pnpm build:cloudflare # the live demo's build (see Deploying)
 pnpm test         # run the test suite (each file gets its own in-memory Postgres)
 pnpm typecheck    # generate Next's route types, then tsc --noEmit
 pnpm check        # lint + format check (Ultracite)

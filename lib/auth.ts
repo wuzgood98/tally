@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { admin } from "better-auth/plugins";
 
 import { getDb } from "@/lib/db";
+import type { Db } from "@/lib/db/client";
 import { account, session, user, verification } from "@/lib/db/schema";
 import { MIN_PASSWORD_LENGTH } from "@/lib/limits";
 
@@ -16,10 +17,10 @@ const ONE_HOUR = 60 * 60;
  * office creates accounts. Deactivating someone (the admin plugin's "ban")
  * ends their sessions and stops them signing in.
  */
-const createAuth = () =>
+const createAuth = (db: Db) =>
   betterAuth({
     appName: "Tally",
-    database: drizzleAdapter(getDb(), {
+    database: drizzleAdapter(db, {
       provider: "pg",
       schema: { account, session, user, verification },
     }),
@@ -55,11 +56,21 @@ const createAuth = () =>
 type Auth = ReturnType<typeof createAuth>;
 
 // SAFETY: the slot is only ever written below, with this type.
-const globalForAuth = globalThis as typeof globalThis & { tallyAuth?: Auth };
+const globalForAuth = globalThis as typeof globalThis & {
+  tallyAuths?: WeakMap<Db, Auth>;
+};
 
-/** Created on first use, like the database connection it sits on. */
+/**
+ * Created on first use, once for each database connection: that is one for a
+ * whole Node server, and one per request on Cloudflare.
+ */
 export const getAuth = (): Auth => {
-  globalForAuth.tallyAuth ??= createAuth();
+  globalForAuth.tallyAuths ??= new WeakMap();
 
-  return globalForAuth.tallyAuth;
+  const db = getDb();
+  const auth = globalForAuth.tallyAuths.get(db) ?? createAuth(db);
+
+  globalForAuth.tallyAuths.set(db, auth);
+
+  return auth;
 };

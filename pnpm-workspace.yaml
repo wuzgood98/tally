@@ -5,6 +5,7 @@ allowBuilds:
   unrs-resolver: true
   esbuild: true
   msw: false
+  workerd: false
 
 minimumReleaseAgeExclude:
   - ultracite@8.2.0
